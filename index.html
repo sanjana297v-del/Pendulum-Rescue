@@ -74,3 +74,48 @@
   <script src="script.js"></script>
 </body>
 </html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pendulum Rescue</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <header id="hud">
+      <div class="hud-pill">
+        <span class="hud-label">Stage</span>
+        <span id="stage-value" class="hud-value">1</span>
+      </div>
+      <div class="hud-pill">
+        <span class="hud-label">Rescued</span>
+        <span id="rescued-value" class="hud-value">0 / 2</span>
+      </div>
+      <div class="hud-pill">
+        <span class="hud-label">Score</span>
+        <span id="score-value" class="hud-value">0</span>
+      </div>
+      <div class="hud-pill">
+        <span class="hud-label">Time</span>
+        <span id="time-value" class="hud-value">60s</span>
+      </div>
+    </header>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="modal-backdrop" class="hidden">
+      <div id="modal-card">
+        <h1 id="modal-title">Pendulum Rescue</h1>
+        <p id="modal-desc">
+          Use <strong>Left / Right</strong> to swing, <strong>Up / Down</strong> to adjust cable length, and <strong>Space</strong> to steady the platform. Pick up survivors from ledges and bring them to the Rescue Zone.
+        </p>
+        <button id="modal-btn" type="button">Launch Rescue</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
