@@ -268,3 +268,228 @@ footer {
         font-size: 17px;
     }
 }
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #101a2b;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+.topbar {
+    background: #172940;
+    padding: 20px 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid #e8ad4a;
+}
+
+.topbar h1 {
+    color: #f7c66b;
+    letter-spacing: 2px;
+    font-size: 24px;
+}
+
+.topbar p {
+    color: #aebed0;
+    margin-top: 5px;
+}
+
+.phase {
+    background: #e8ad4a;
+    color: #142237;
+    padding: 10px 15px;
+    border-radius: 6px;
+    font-weight: bold;
+}
+
+main {
+    width: 92%;
+    max-width: 1150px;
+    margin: 25px auto;
+}
+
+.game-info {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.game-info div,
+.physics-grid div {
+    background: #20344d;
+    padding: 15px;
+    border-radius: 9px;
+}
+
+.game-info span,
+.physics-grid span {
+    display: block;
+    font-size: 12px;
+    color: #9fb1c8;
+    margin-bottom: 7px;
+}
+
+.game-info strong,
+.physics-grid strong {
+    color: #f5c36b;
+}
+
+.game-container {
+    position: relative;
+    overflow: hidden;
+    border: 2px solid #e8ad4a;
+    border-radius: 12px;
+    background: #13283e;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 520px;
+    touch-action: none;
+}
+
+.controls,
+.physics-info {
+    background: #1b2d43;
+    padding: 22px;
+    border-radius: 10px;
+    margin-top: 20px;
+}
+
+h2 {
+    color: #f5c36b;
+    margin-bottom: 15px;
+}
+
+.key-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.key-list div {
+    color: #d7e2ef;
+    background: #263b54;
+    padding: 12px;
+    border-radius: 7px;
+}
+
+kbd {
+    background: #e8ad4a;
+    color: #172438;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+.hint {
+    margin-top: 18px;
+    color: #b9c9dc;
+    line-height: 1.6;
+}
+
+.control-buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+button {
+    background: #e8ad4a;
+    color: #172438;
+    border: none;
+    padding: 13px 22px;
+    border-radius: 7px;
+    font-weight: bold;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+button:hover {
+    background: #ffd47c;
+}
+
+button:active {
+    transform: scale(.96);
+}
+
+.reset-button {
+    display: block;
+    margin: 15px auto 0;
+    background: #47627e;
+    color: white;
+}
+
+.physics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+.overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5, 15, 29, .82);
+    text-align: center;
+    padding: 20px;
+}
+
+.overlay > div {
+    background: #20344d;
+    padding: 35px;
+    border: 2px solid #e8ad4a;
+    border-radius: 14px;
+    max-width: 400px;
+}
+
+.overlay p {
+    margin: 12px 0;
+    color: #f7d99b;
+}
+
+.hidden {
+    display: none;
+}
+
+footer {
+    text-align: center;
+    padding: 25px;
+    color: #91a3b8;
+}
+
+@media(max-width: 700px) {
+    .game-info {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .physics-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .key-list {
+        grid-template-columns: 1fr;
+    }
+
+    canvas {
+        height: 420px;
+    }
+
+    .topbar h1 {
+        font-size: 17px;
+    }
+}
