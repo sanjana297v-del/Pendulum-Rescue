@@ -49,3 +49,89 @@
     <script src="script.js"></script>
 </body>
 </html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G0425 - Pendulum Rescue</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header class="topbar">
+        <div>
+            <h1>⚙ PENDULUM RESCUE</h1>
+            <p>G0425 | Rescue Mission</p>
+        </div>
+        <div class="phase">PHASE 02 + 03</div>
+    </header>
+
+    <main>
+        <section class="game-info">
+            <div>
+                <span>MISSION</span>
+                <strong>Rescue Operation</strong>
+            </div>
+            <div>
+                <span>STATUS</span>
+                <strong id="status">Ready</strong>
+            </div>
+            <div>
+                <span>SWING ANGLE</span>
+                <strong id="angle">0°</strong>
+            </div>
+        </section>
+
+        <section class="game-container">
+            <canvas id="gameCanvas"></canvas>
+
+            <div class="instructions">
+                <span>← LEFT</span>
+                <span>RIGHT →</span>
+                <span>SPACE: RESET</span>
+            </div>
+        </section>
+
+        <section class="controls">
+            <h2>Rescue Controls</h2>
+            <p>Use the arrow keys to control the pendulum swing.</p>
+
+            <div class="control-buttons">
+                <button id="leftBtn">← Swing Left</button>
+                <button id="resetBtn">↻ Reset</button>
+                <button id="rightBtn">Swing Right →</button>
+            </div>
+        </section>
+
+        <section class="physics-info">
+            <h2>Pendulum Physics</h2>
+            <div class="physics-grid">
+                <div>
+                    <span>Gravity</span>
+                    <strong>Active</strong>
+                </div>
+                <div>
+                    <span>Momentum</span>
+                    <strong>Active</strong>
+                </div>
+                <div>
+                    <span>Damping</span>
+                    <strong>Active</strong>
+                </div>
+                <div>
+                    <span>Fixed Pivot</span>
+                    <strong>Enabled</strong>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        G0425 | Pendulum Rescue | Physics Environment
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>

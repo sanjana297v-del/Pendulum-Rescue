@@ -91,3 +91,180 @@ footer {
     padding: 20px;
     color: #9aabc0;
 }
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #101a2b;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+.topbar {
+    background: #172940;
+    padding: 20px 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid #e8ad4a;
+}
+
+.topbar h1 {
+    color: #f7c66b;
+    letter-spacing: 2px;
+    font-size: 24px;
+}
+
+.topbar p {
+    color: #aebed0;
+    margin-top: 5px;
+}
+
+.phase {
+    background: #e8ad4a;
+    color: #142237;
+    padding: 10px 15px;
+    border-radius: 6px;
+    font-weight: bold;
+}
+
+main {
+    width: 92%;
+    max-width: 1150px;
+    margin: 25px auto;
+}
+
+.game-info {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.game-info div,
+.physics-grid div {
+    background: #20344d;
+    padding: 15px;
+    border-radius: 9px;
+}
+
+.game-info span,
+.physics-grid span {
+    display: block;
+    font-size: 12px;
+    color: #9fb1c8;
+    margin-bottom: 7px;
+}
+
+.game-info strong,
+.physics-grid strong {
+    color: #f5c36b;
+}
+
+.game-container {
+    position: relative;
+    overflow: hidden;
+    border: 2px solid #e8ad4a;
+    border-radius: 12px;
+    background: #13283e;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 520px;
+}
+
+.instructions {
+    position: absolute;
+    bottom: 15px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 15px;
+    white-space: nowrap;
+}
+
+.instructions span {
+    background: rgba(10, 20, 35, 0.8);
+    padding: 8px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+}
+
+.controls,
+.physics-info {
+    background: #1b2d43;
+    padding: 22px;
+    border-radius: 10px;
+    margin-top: 20px;
+}
+
+h2 {
+    color: #f5c36b;
+    margin-bottom: 12px;
+}
+
+.controls p {
+    color: #b5c4d7;
+}
+
+.control-buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-top: 20px;
+}
+
+button {
+    background: #e8ad4a;
+    color: #172438;
+    border: none;
+    padding: 13px 22px;
+    border-radius: 7px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #ffd47c;
+}
+
+button:active {
+    transform: scale(0.96);
+}
+
+.physics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+footer {
+    text-align: center;
+    padding: 25px;
+    color: #91a3b8;
+}
+
+@media(max-width: 650px) {
+    .game-info {
+        grid-template-columns: 1fr;
+    }
+
+    .physics-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    canvas {
+        height: 420px;
+    }
+
+    .topbar h1 {
+        font-size: 17px;
+    }
+}
