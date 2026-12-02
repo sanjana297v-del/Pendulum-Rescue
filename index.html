@@ -201,3 +201,121 @@
 </body>
 </html>
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pendulum Rescue | G0425</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="eyebrow">G0425 • RESCUE MISSION</span>
+        <h1>Pendulum Rescue</h1>
+      </div>
+      <div class="top-actions">
+        <button id="pauseButton" class="icon-button">Ⅱ Pause</button>
+        <button id="restartButton" class="icon-button">↻ Restart</button>
+      </div>
+    </header>
+
+    <section class="hud">
+      <div class="hud-item">
+        <span>LEVEL</span>
+        <strong id="hudLevel">1</strong>
+      </div>
+      <div class="hud-item score-item">
+        <span>SCORE</span>
+        <strong id="score">0</strong>
+      </div>
+      <div class="hud-item timer-item">
+        <span>TIME LEFT</span>
+        <strong id="timer">03:00</strong>
+      </div>
+      <div class="hud-item">
+        <span>RESCUES</span>
+        <strong id="rescues">0 / 3</strong>
+      </div>
+      <div class="hud-item">
+        <span>DIAMONDS</span>
+        <strong id="diamonds">0</strong>
+      </div>
+      <div class="hud-item stars-hud">
+        <span>STAR PROGRESS</span>
+        <strong id="starProgress">☆☆☆</strong>
+      </div>
+    </section>
+
+    <section class="level-strip">
+      <div>
+        <span id="levelTitle">THE FIRST RESCUE</span>
+        <p id="stageName">Practice Swing</p>
+      </div>
+      <div class="level-progress">
+        <div id="progressFill"></div>
+      </div>
+      <span id="stageProgress">Stage 1 / 3</span>
+    </section>
+
+    <section class="canvas-wrap">
+      <canvas id="gameCanvas" width="1100" height="560">
+        Your browser does not support HTML canvas.
+      </canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <span class="eyebrow">YOUR MISSION BEGINS</span>
+          <h2 id="overlayTitle">Pendulum Rescue</h2>
+          <p id="overlayText">
+            Swing the rescue platform, save the waiting characters,
+            collect diamonds and earn up to three stars.
+          </p>
+          <div id="resultStars" class="result-stars"></div>
+          <p id="resultDetails" class="result-details"></p>
+          <button id="startButton" class="primary-btn">Start Game</button>
+        </div>
+      </div>
+
+      <div id="toast" class="toast"></div>
+    </section>
+
+    <section class="control-panel">
+      <div class="keyboard-guide">
+        <strong>CONTROLS</strong>
+        <span><kbd>A</kbd> / <kbd>←</kbd> Left</span>
+        <span><kbd>D</kbd> / <kbd>→</kbd> Right</span>
+        <span><kbd>SPACE</kbd> Rescue</span>
+      </div>
+
+      <div class="swing-controls">
+        <button id="leftButton" class="control-btn">◀ Left Swing</button>
+        <button id="rescueButton" class="rescue-btn">Rescue!</button>
+        <button id="rightButton" class="control-btn">Right Swing ▶</button>
+      </div>
+    </section>
+
+    <section class="bottom-panel">
+      <div class="mission-guide">
+        <span class="eyebrow">MISSION GUIDE</span>
+        <p id="instruction">Press Start Game to begin.</p>
+      </div>
+
+      <div class="level-select">
+        <button id="levelOneButton" class="level-btn active">Level 1</button>
+        <button id="levelTwoButton" class="level-btn">Level 2</button>
+      </div>
+    </section>
+
+    <footer>
+      G0425 • PENDULUM RESCUE • SWING • POSITION • RESCUE
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
+
