@@ -1,121 +1,51 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pendulum Rescue</title>
-  <link rel="stylesheet" href="style.css" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G0425 - Pendulum Rescue</title>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="game-wrapper">
-    <div id="hud">
-      <div class="hud-item">Level: <span id="level-display">1</span></div>
-      <div class="hud-item">Rescued: <span id="rescued-display">0/2</span></div>
-      <div class="hud-item">Score: <span id="score-display">0</span></div>
-      <div class="hud-item">Time: <span id="timer-display">60</span>s</div>
-    </div>
 
-    <canvas id="gameCanvas"></canvas>
-
-    <div id="overlay" class="hidden">
-      <div class="overlay-box">
-        <h1 id="overlay-title">Pendulum Rescue</h1>
-        <p id="overlay-message">Use Left/Right arrows to pump the swing, Up/Down to adjust rope length, and Space to stabilize.</p>
-        <button id="action-btn">Start Mission</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="script.js"></script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pendulum Rescue</title>
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body>
-  <div id="game-container">
-    <header id="hud">
-      <div class="hud-pill">
-        <span class="hud-label">Stage</span>
-        <span id="stage-value" class="hud-value">1</span>
-      </div>
-      <div class="hud-pill">
-        <span class="hud-label">Rescued</span>
-        <span id="rescued-value" class="hud-value">0 / 2</span>
-      </div>
-      <div class="hud-pill">
-        <span class="hud-label">Score</span>
-        <span id="score-value" class="hud-value">0</span>
-      </div>
-      <div class="hud-pill">
-        <span class="hud-label">Time</span>
-        <span id="time-value" class="hud-value">60s</span>
-      </div>
+    <header>
+        <h1>⚙️ PENDULUM RESCUE</h1>
+        <p>G0425 | Project Inspection - Phase 1</p>
     </header>
 
-    <canvas id="gameCanvas"></canvas>
+    <main>
+        <section class="intro">
+            <h2>Project Analysis</h2>
+            <p>
+                Inspecting the existing Pendulum Rescue game.
+                The original pendulum mechanics must remain unchanged.
+            </p>
+            <button id="inspectBtn">Start Project Inspection</button>
+        </section>
 
-    <div id="modal-backdrop" class="hidden">
-      <div id="modal-card">
-        <h1 id="modal-title">Pendulum Rescue</h1>
-        <p id="modal-desc">
-          Use <strong>Left / Right</strong> to swing, <strong>Up / Down</strong> to adjust cable length, and <strong>Space</strong> to steady the platform. Pick up survivors from ledges and bring them to the Rescue Zone.
-        </p>
-        <button id="modal-btn" type="button">Launch Rescue</button>
-      </div>
-    </div>
-  </div>
+        <section class="report" id="report">
+            <h2>Inspection Report</h2>
+            <div id="reportContent"></div>
+        </section>
 
-  <script src="script.js"></script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pendulum Rescue</title>
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body>
-  <div id="game-container">
-    <header id="hud">
-      <div class="hud-pill">
-        <span class="hud-label">Stage</span>
-        <span id="stage-value" class="hud-value">1</span>
-      </div>
-      <div class="hud-pill">
-        <span class="hud-label">Rescued</span>
-        <span id="rescued-value" class="hud-value">0 / 2</span>
-      </div>
-      <div class="hud-pill">
-        <span class="hud-label">Score</span>
-        <span id="score-value" class="hud-value">0</span>
-      </div>
-      <div class="hud-pill">
-        <span class="hud-label">Time</span>
-        <span id="time-value" class="hud-value">60s</span>
-      </div>
-    </header>
+        <section class="rules">
+            <h2>Core Game Mechanic</h2>
+            <p>
+                A rescue platform hangs from a fixed pivot and swings
+                like a pendulum. The player controls its movement to
+                complete rescue objectives.
+            </p>
+            <p class="warning">
+                ⚠ Original gameplay mechanics must not be changed.
+            </p>
+        </section>
+    </main>
 
-    <canvas id="gameCanvas"></canvas>
+    <footer>
+        G0425 | Pendulum Rescue | Phase 1
+    </footer>
 
-    <div id="modal-backdrop" class="hidden">
-      <div id="modal-card">
-        <h1 id="modal-title">Pendulum Rescue</h1>
-        <p id="modal-desc">
-          Use <strong>Left / Right</strong> to swing, <strong>Up / Down</strong> to adjust cable length, and <strong>Space</strong> to steady the platform. Pick up survivors from ledges and bring them to the Rescue Zone.
-        </p>
-        <button id="modal-btn" type="button">Launch Rescue</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="script.js"></script>
+    <script src="script.js"></script>
 </body>
 </html>
