@@ -1,3670 +1,2974 @@
 
-/* =====================================================
+/* =========================================================
    G0425 - PENDULUM RESCUE
-   Complete game engine
-   ===================================================== */
+   Fresh JavaScript Game Engine
+   Implements requirements from Prompts 1–17 only.
+   ========================================================= */
 
-(() => {
-  "use strict";
+"use strict";
 
-  // ---------------- CANVAS ----------------
+/* -------------------- CANVAS SETUP -------------------- */
 
-  const canvas = document.getElementById("gameCanvas");
-  const ctx = canvas ? canvas.getContext("2d") : null;
+const canvas = document.getElementById("gameCanvas");
 
-  if (!canvas || !ctx) {
-    console.error("ERROR: gameCanvas was not found in index.html.");
-    return;
-  }
+if (!canvas) {
+    throw new Error('Canvas with id="gameCanvas" was not found.');
+}
 
-  const W = 1100;
-  const H = 560;
+const ctx = canvas.getContext("2d");
 
-  canvas.width = W;
-  canvas.height = H;
+let width = 0;
+let height = 0;
 
-  // ---------------- PENDULUM ----------------
+function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    width = canvas.width = rect.width || window.innerWidth;
+    height = canvas.height = rect.height || window.innerHeight;
+}
 
-  const pivot = { x: 550, y: 90 };
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
 
-  const pendulum = {
-    length: 230,
-    angle: 0.25,
-    velocity: 0,
-    gravity: 1.8,
-    damping: 0.997,
-    control: 2.8,
-    width: 115,
-    height: 20
-  };
+/* -------------------- GAME CONFIGURATION -------------------- */
 
-  const keys = {
-    left: false,
-    right: false
-  };
+const CONFIG = {
+    gravity: 9.8,
+    damping: 0.992,
+    swingPower: 5.5,
+    ropeLength: 190,
+    platformWidth: 115,
+    platformHeight: 17,
+    rescueDistance: 42,
+    levelTime: 180,
+    fixedStep: 1 / 120
+};
 
-  // ---------------- GAME STATE ----------------
+/* -------------------- GAME STATE -------------------- */
 
-  let level = 1;
-  let stage = 0;
-  let score = 0;
-  let lives = 3;
-  let rescued = 0;
+const game = {
+    running: false,
+    paused: false,
+    gameOver: false,
+    levelComplete: false,
 
-  let started = false;
-  let paused = false;
-  let gameOver = false;
+    level: 1,
+    stage: 0,
 
-  let message = "Press START GAME to begin.";
-  let messageTime = 0;
+    score: 0,
+    rescues: 0,
+    diamonds: 0,
+    lives: 3,
 
-  let rescueFlash = 0;
-  let transitionTime = 0;
-  let invulnerability = 0;
-  let hazardClock = 0;
+    time: CONFIG.levelTime,
+    elapsed: 0,
 
-  const FIXED_STEP = 1 / 120;
-  let previousTime = 0;
-  let accumulator = 0;
+    stars: 0,
+    rescueCooldown: 0,
 
-  // ---------------- LEVEL OBJECTIVES ----------------
+    leftPressed: false,
+    rightPressed: false,
 
-  const level1 = [
-    { angle: -0.42, name: "Rescue Objective 1" },
-    { angle: 0.42, name: "Rescue Objective 2" },
-    { angle: -0.68, name: "Rescue Objective 3" }
-  ];
+    accumulator: 0,
+    lastTime: 0,
 
-  const level2 = [
-    { angle: -0.35, name: "Hazard Rescue 1" },
-    { angle: 0.48, name: "Hazard Rescue 2" },
-    { angle: -0.62, name: "Hazard Rescue 3" },
-    { angle: 0.68, name: "Final Hazard Rescue" }
-  ];
+    particles: [],
+    floatingTexts: [],
+    collectedDiamonds: new Set(),
+    completedRescues: new Set()
+};
 
-  function objectives() {
-    return level === 1 ? level1 : level2;
-  }
+/* -------------------- WORLD -------------------- */
 
-  function getTarget() {
-    const item = objectives()[stage];
-
-    if (!item) return null;
-
-    return {
-      x: pivot.x + pendulum.length * Math.sin(item.angle),
-      y: pivot.y + pendulum.length * Math.cos(item.angle),
-      angle: item.angle,
-      name: item.name
-    };
-  }
-
-  // ---------------- HAZARDS ----------------
-
-  const hazards = [
-    {
-      x: 400,
-      y: 330,
-      radius: 17,
-      phase: 0,
-      speed: 1.1,
-      range: 135,
-      type: "horizontal"
+const world = {
+    pivot: { x: 0, y: 0 },
+    platform: {
+        angle: -0.65,
+        velocity: 0,
+        length: CONFIG.ropeLength,
+        x: 0,
+        y: 0,
+        rotation: 0
     },
-    {
-      x: 550,
-      y: 330,
-      radius: 16,
-      phase: 1.3,
-      speed: 0.85,
-      range: 65,
-      type: "vertical"
+    character: null,
+    target: null,
+    hazards: [],
+    diamonds: [],
+    clouds: [],
+    backgroundParticles: []
+};
+
+/* -------------------- LEVEL DATA -------------------- */
+
+const levels = {
+    1: {
+        name: "The First Rescue",
+        stages: [
+            { x: 0.73, y: 0.72, name: "First Rescue" },
+            { x: 0.30, y: 0.75, name: "Second Rescue" },
+            { x: 0.70, y: 0.63, name: "Precision Rescue" },
+            { x: 0.35, y: 0.65, name: "Final Rescue" }
+        ],
+        hazards: [],
+        diamonds: 4
     },
-    {
-      x: 700,
-      y: 330,
-      radius: 18,
-      phase: 2.2,
-      speed: 0.9,
-      range: 110,
-      type: "diagonal"
+
+    2: {
+        name: "The Hazard Rescue",
+        stages: [
+            { x: 0.75, y: 0.70, name: "Moving Danger" },
+            { x: 0.28, y: 0.72, name: "Careful Landing" },
+            { x: 0.68, y: 0.62, name: "Hazard Crossing" },
+            { x: 0.32, y: 0.63, name: "Final Mission" }
+        ],
+        hazards: 3,
+        diamonds: 5
     }
-  ];
+};
 
-  function updateHazards(dt) {
-    if (level !== 2) return;
+/* -------------------- UTILITIES -------------------- */
 
-    hazardClock += dt;
+const clamp = (value, min, max) =>
+    Math.max(min, Math.min(max, value));
 
-    for (const hazard of hazards) {
-      const t = hazardClock * hazard.speed + hazard.phase;
+const random = (min, max) =>
+    Math.random() * (max - min) + min;
 
-      if (hazard.type === "horizontal") {
-        hazard.x = 550 + Math.sin(t) * hazard.range;
-        hazard.y = 330;
-      } else if (hazard.type === "vertical") {
-        hazard.x = 550;
-        hazard.y = 330 + Math.sin(t) * hazard.range;
-      } else {
-        hazard.x = 550 + Math.sin(t) * hazard.range;
-        hazard.y = 330 + Math.cos(t) * 40;
-      }
+const distance = (x1, y1, x2, y2) =>
+    Math.hypot(x2 - x1, y2 - y1);
+
+function getLevelData() {
+    return levels[game.level];
+}
+
+function getCurrentStage() {
+    return getLevelData().stages[game.stage];
+}
+
+/* -------------------- ENVIRONMENT -------------------- */
+
+function createEnvironment() {
+    world.clouds = [];
+    world.backgroundParticles = [];
+
+    for (let i = 0; i < 9; i++) {
+        world.clouds.push({
+            x: random(0, width),
+            y: random(35, height * 0.42),
+            size: random(20, 55),
+            speed: random(5, 15)
+        });
     }
-  }
 
-  // ---------------- POSITION CALCULATION ----------------
-
-  function platformPosition() {
-    return {
-      x: pivot.x + pendulum.length * Math.sin(pendulum.angle),
-      y: pivot.y + pendulum.length * Math.cos(pendulum.angle)
-    };
-  }
-
-  // ---------------- PHYSICS ----------------
-
-  function updatePhysics(dt) {
-    if (!started || paused || gameOver || transitionTime > 0) {
-      return;
+    for (let i = 0; i < 35; i++) {
+        world.backgroundParticles.push({
+            x: random(0, width),
+            y: random(0, height),
+            size: random(1, 3),
+            speed: random(5, 16)
+        });
     }
+}
+
+function drawBackground(delta) {
+    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+
+    gradient.addColorStop(0, "#142b48");
+    gradient.addColorStop(0.55, "#28536c");
+    gradient.addColorStop(1, "#80a9a0");
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+
+    // Distant mountains
+    ctx.fillStyle = "#294b55";
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.72);
+
+    for (let x = 0; x <= width; x += 100) {
+        ctx.lineTo(
+            x,
+            height * 0.55 + Math.sin(x * 0.008) * 35
+        );
+    }
+
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.fill();
+
+    // Ground
+    ctx.fillStyle = "#254c3c";
+    ctx.fillRect(0, height * 0.84, width, height * 0.16);
+
+    // Clouds
+    for (const cloud of world.clouds) {
+        cloud.x -= cloud.speed * delta;
+
+        if (cloud.x < -100) {
+            cloud.x = width + 100;
+        }
+
+        ctx.fillStyle = "rgba(255,255,255,0.13)";
+        ctx.beginPath();
+        ctx.arc(cloud.x, cloud.y, cloud.size, 0, Math.PI * 2);
+        ctx.arc(cloud.x + cloud.size * 0.7,
+            cloud.y - 8, cloud.size * 0.75, 0, Math.PI * 2);
+        ctx.arc(cloud.x + cloud.size * 1.3,
+            cloud.y, cloud.size * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Floating atmosphere particles
+    for (const particle of world.backgroundParticles) {
+        particle.y -= particle.speed * delta;
+
+        if (particle.y < 0) {
+            particle.y = height;
+            particle.x = random(0, width);
+        }
+
+        ctx.fillStyle = "rgba(255,255,255,0.3)";
+        ctx.beginPath();
+        ctx.arc(
+            particle.x,
+            particle.y,
+            particle.size,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+    }
+}
+
+/* -------------------- PENDULUM PHYSICS -------------------- */
+
+function updatePendulum(delta) {
+    const p = world.platform;
 
     let input = 0;
 
-    if (keys.left) input -= pendulum.control;
-    if (keys.right) input += pendulum.control;
+    if (game.leftPressed) input -= 1;
+    if (game.rightPressed) input += 1;
 
-    const gravityAcceleration =
-      -(pendulum.gravity / pendulum.length) *
-      Math.sin(pendulum.angle);
+    const angularAcceleration =
+        -(CONFIG.gravity / p.length) * Math.sin(p.angle) +
+        input * CONFIG.swingPower / p.length;
 
-    const controlAcceleration = input / pendulum.length;
+    p.velocity += angularAcceleration * delta;
 
-    pendulum.velocity +=
-      (gravityAcceleration + controlAcceleration) * dt;
+    p.velocity *= Math.pow(CONFIG.damping, delta * 60);
 
-    pendulum.velocity *= Math.pow(pendulum.damping, dt * 60);
+    p.angle += p.velocity * delta;
 
-    pendulum.angle += pendulum.velocity * dt;
+    // Keep movement physically connected to the fixed pivot.
+    p.x = world.pivot.x + Math.sin(p.angle) * p.length;
+    p.y = world.pivot.y + Math.cos(p.angle) * p.length;
 
-    const limit = 1.05;
+    p.rotation = p.angle;
 
-    if (pendulum.angle > limit) {
-      pendulum.angle = limit;
-      pendulum.velocity *= -0.3;
-    }
+    // Prevent unrealistic extreme movement.
+    p.angle = clamp(p.angle, -1.35, 1.35);
+}
 
-    if (pendulum.angle < -limit) {
-      pendulum.angle = -limit;
-      pendulum.velocity *= -0.3;
-    }
+/* -------------------- PENDULUM DRAWING -------------------- */
 
-    updateHazards(dt);
-    checkHazardCollision();
+function drawPendulum() {
+    const p = world.platform;
 
-    if (rescueFlash > 0) {
-      rescueFlash = Math.max(0, rescueFlash - dt * 1.5);
-    }
+    // Fixed pivot
+    ctx.fillStyle = "#e5bd68";
+    ctx.beginPath();
+    ctx.arc(world.pivot.x, world.pivot.y, 11, 0, Math.PI * 2);
+    ctx.fill();
 
-    if (invulnerability > 0) {
-      invulnerability -= dt;
-    }
-  }
+    // Rope
+    ctx.strokeStyle = "#d6d0c1";
+    ctx.lineWidth = 5;
 
-  // ---------------- RESCUE ----------------
+    ctx.beginPath();
+    ctx.moveTo(world.pivot.x, world.pivot.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
 
-  function attemptRescue() {
-    if (!started || paused || gameOver || transitionTime > 0) {
-      return;
-    }
+    // Platform
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rotation);
 
-    const target = getTarget();
+    ctx.shadowColor = "rgba(0,0,0,0.3)";
+    ctx.shadowBlur = 10;
 
-    if (!target) return;
-
-    const angleDifference = Math.abs(
-      pendulum.angle - target.angle
+    const platformGradient = ctx.createLinearGradient(
+        0, -10, 0, 15
     );
 
-    const speed = Math.abs(pendulum.velocity);
+    platformGradient.addColorStop(0, "#f8d88b");
+    platformGradient.addColorStop(1, "#a66d32");
 
-    if (angleDifference <= 0.13 && speed <= 0.85) {
-      const bonus = Math.max(
-        0,
-        Math.round((0.13 - angleDifference) * 300)
-      );
+    ctx.fillStyle = platformGradient;
 
-      score += 100 + bonus;
-      rescued++;
+    ctx.beginPath();
+    ctx.roundRect(
+        -CONFIG.platformWidth / 2,
+        -CONFIG.platformHeight / 2,
+        CONFIG.platformWidth,
+        CONFIG.platformHeight,
+        7
+    );
+    ctx.fill();
 
-      rescueFlash = 1;
-      transitionTime = 1.2;
+    ctx.restore();
+}
 
-      showMessage("RESCUE SUCCESSFUL! +100 POINTS");
+/* -------------------- RESCUE CHARACTER -------------------- */
 
-      updateInterface();
-    } else {
-      showMessage("Adjust your swing and align with the target!");
-    }
-  }
+function createRescueCharacter() {
+    const stage = getCurrentStage();
 
-  function finishRescueTransition(dt) {
-    if (transitionTime <= 0) return;
+    world.character = {
+        x: width * stage.x,
+        y: height * stage.y,
+        rescued: false,
+        animation: 0,
+        celebration: 0,
+        name: stage.name
+    };
+}
 
-    transitionTime -= dt;
+function drawCharacter() {
+    const character = world.character;
 
-    if (transitionTime <= 0) {
-      stage++;
+    if (!character || character.rescued) return;
 
-      if (stage >= objectives().length) {
-        if (level === 1) {
-          showOverlay(
-            "LEVEL 1 COMPLETE!",
-            "Excellent! You completed all beginner rescue objectives.",
-            "START LEVEL 2",
-            startLevel2
-          );
+    character.animation += 0.045;
+
+    const bounce = Math.sin(character.animation) * 4;
+
+    const x = character.x;
+    const y = character.y + bounce;
+
+    // Rescue zone
+    ctx.strokeStyle = "rgba(255,220,110,0.85)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+
+    ctx.beginPath();
+    ctx.ellipse(x, y + 10, 43, 25, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+
+    // Character body
+    ctx.fillStyle = "#ffcc83";
+    ctx.beginPath();
+    ctx.arc(x, y - 17, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#4d9ed8";
+    ctx.beginPath();
+    ctx.roundRect(x - 10, y - 5, 20, 25, 6);
+    ctx.fill();
+
+    // Eyes
+    ctx.fillStyle = "#26394d";
+    ctx.beginPath();
+    ctx.arc(x - 4, y - 19, 1.7, 0, Math.PI * 2);
+    ctx.arc(x + 4, y - 19, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Waiting indicator
+    ctx.fillStyle = "#fff1bd";
+    ctx.font = "bold 13px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("RESCUE ME!", x, y - 42);
+}
+
+/* -------------------- RESCUE DETECTION -------------------- */
+
+function checkRescue() {
+    const character = world.character;
+    const platform = world.platform;
+
+    if (!character || character.rescued) return;
+
+    const distanceToTarget = distance(
+        platform.x,
+        platform.y,
+        character.x,
+        character.y
+    );
+
+    const alignment = Math.abs(platform.angle);
+
+    const accurate =
+        distanceToTarget < CONFIG.rescueDistance &&
+        alignment < 0.55;
+
+    // The rescue button is required.
+    if (!game.rescuePressed || !accurate) return;
+
+    const rescueId = `${game.level}-${game.stage}`;
+
+    if (game.completedRescues.has(rescueId)) return;
+
+    game.completedRescues.add(rescueId);
+
+    character.rescued = true;
+    character.celebration = 1;
+
+    game.rescues++;
+
+    const accuracyBonus = alignment < 0.25 ? 100 : 50;
+
+    game.score += 200 + accuracyBonus;
+
+    createParticles(character.x, character.y, "#ffe08a", 28);
+    showFloatingText("+ " + (200 + accuracyBonus), character.x, character.y);
+
+    game.rescuePressed = false;
+
+    game.rescueCooldown = 1.2;
+
+    updateHUD();
+
+    setTimeout(() => {
+        if (!game.running || game.paused) return;
+
+        if (game.stage < getLevelData().stages.length - 1) {
+            game.stage++;
+            loadNextStage();
         } else {
-          showOverlay(
-            "LEVEL 2 COMPLETE!",
-            "You successfully completed the Hazard Rescue mission!",
-            "PLAY AGAIN",
-            restartLevel
-          );
+            completeLevel();
         }
-      } else {
-        updateInterface();
-        showMessage("Next rescue objective is ready!");
-      }
+    }, 1200);
+}
+
+/* -------------------- RESCUE ZONE INDICATOR -------------------- */
+
+function drawRescueIndicator() {
+    if (!world.character || world.character.rescued) return;
+
+    const d = distance(
+        world.platform.x,
+        world.platform.y,
+        world.character.x,
+        world.character.y
+    );
+
+    const near = d < CONFIG.rescueDistance * 2;
+
+    ctx.fillStyle = near ? "#ffe08a" : "#ffffff";
+
+    ctx.font = "bold 14px Arial";
+    ctx.textAlign = "center";
+
+    if (near) {
+        ctx.fillText(
+            "ALIGN + PRESS SPACE",
+            world.character.x,
+            world.character.y - 60
+        );
     }
-  }
+}
 
-  // ---------------- HAZARD COLLISION ----------------
+/* -------------------- DIAMONDS -------------------- */
 
-  function checkHazardCollision() {
-    if (level !== 2 || invulnerability > 0) return;
+function createDiamonds() {
+    world.diamonds = [];
 
-    const platform = platformPosition();
+    const count = getLevelData().diamonds;
 
-    for (const hazard of hazards) {
-      const dx = platform.x - hazard.x;
-      const dy = platform.y - hazard.y;
+    for (let i = 0; i < count; i++) {
+        world.diamonds.push({
+            x: width * (0.18 + i * (0.64 / Math.max(count - 1, 1))),
+            y: height * random(0.42, 0.72),
+            rotation: random(0, Math.PI),
+            collected: false
+        });
+    }
+}
 
-      const distance = Math.hypot(dx, dy);
+function drawDiamonds(delta) {
+    for (let i = 0; i < world.diamonds.length; i++) {
+        const diamond = world.diamonds[i];
 
-      if (distance < hazard.radius + 32) {
-        lives--;
-        score = Math.max(0, score - 25);
-        invulnerability = 1.8;
+        if (diamond.collected) continue;
 
-        showMessage("HAZARD HIT! -25 POINTS");
+        diamond.rotation += delta * 2.5;
 
-        if (lives <= 0) {
-          gameOver = true;
+        ctx.save();
+        ctx.translate(diamond.x, diamond.y);
+        ctx.rotate(diamond.rotation);
 
-          showOverlay(
-            "MISSION FAILED",
-            "You ran out of lives. Try the mission again!",
-            "RETRY LEVEL",
-            restartLevel
-          );
+        ctx.fillStyle = "#52e5f4";
+        ctx.shadowColor = "#52e5f4";
+        ctx.shadowBlur = 12;
+
+        ctx.beginPath();
+        ctx.moveTo(0, -11);
+        ctx.lineTo(9, 0);
+        ctx.lineTo(0, 11);
+        ctx.lineTo(-9, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+
+        if (distance(
+            world.platform.x,
+            world.platform.y,
+            diamond.x,
+            diamond.y
+        ) < 25) {
+            diamond.collected = true;
+
+            game.diamonds++;
+            game.score += 50;
+
+            createParticles(diamond.x, diamond.y, "#52e5f4", 12);
+            showFloatingText("+50", diamond.x, diamond.y);
+
+            updateHUD();
+        }
+    }
+}
+
+/* -------------------- HAZARDS -------------------- */
+
+function createHazards() {
+    world.hazards = [];
+
+    if (game.level !== 2) return;
+
+    for (let i = 0; i < getLevelData().hazards; i++) {
+        world.hazards.push({
+            x: width * (0.25 + i * 0.25),
+            y: height * (0.45 + (i % 2) * 0.16),
+            baseY: height * (0.45 + (i % 2) * 0.16),
+            speed: random(1.5, 2.5),
+            phase: random(0, Math.PI * 2),
+            radius: 17
+        });
+    }
+}
+
+function updateHazards(delta) {
+    for (const hazard of world.hazards) {
+        hazard.phase += delta * hazard.speed;
+        hazard.y = hazard.baseY + Math.sin(hazard.phase) * 38;
+
+        const hit = distance(
+            world.platform.x,
+            world.platform.y,
+            hazard.x,
+            hazard.y
+        ) < hazard.radius + 20;
+
+        if (hit && game.rescueCooldown <= 0) {
+            game.lives--;
+            game.rescueCooldown = 2;
+
+            createParticles(hazard.x, hazard.y, "#ff6464", 16);
+
+            if (game.lives <= 0) {
+                endGame();
+            }
+
+            updateHUD();
+        }
+    }
+}
+
+function drawHazards() {
+    for (const hazard of world.hazards) {
+        ctx.fillStyle = "#e94b55";
+        ctx.shadowColor = "#ff4747";
+        ctx.shadowBlur = 14;
+
+        ctx.beginPath();
+        ctx.arc(
+            hazard.x,
+            hazard.y,
+            hazard.radius,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 12px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("!", hazard.x, hazard.y + 4);
+    }
+}
+
+/* -------------------- PARTICLES -------------------- */
+
+function createParticles(x, y, color, amount) {
+    for (let i = 0; i < amount; i++) {
+        world.particles.push({
+            x,
+            y,
+            vx: random(-120, 120),
+            vy: random(-150, 40),
+            life: random(0.4, 1.1),
+            maxLife: 1.1,
+            size: random(2, 6),
+            color
+        });
+    }
+}
+
+function updateParticles(delta) {
+    for (let i = world.particles.length - 1; i >= 0; i--) {
+        const p = world.particles[i];
+
+        p.x += p.vx * delta;
+        p.y += p.vy * delta;
+        p.vy += 180 * delta;
+        p.life -= delta;
+
+        if (p.life <= 0) {
+            world.particles.splice(i, 1);
+        }
+    }
+
+    for (const p of world.particles) {
+        ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+        ctx.fillStyle = p.color;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.globalAlpha = 1;
+}
+
+/* -------------------- FLOATING TEXT -------------------- */
+
+function showFloatingText(text, x, y) {
+    game.floatingTexts.push({
+        text,
+        x,
+        y,
+        life: 1
+    });
+}
+
+function updateFloatingTexts(delta) {
+    for (let i = game.floatingTexts.length - 1; i >= 0; i--) {
+        const item = game.floatingTexts[i];
+
+        item.y -= 35 * delta;
+        item.life -= delta;
+
+        if (item.life <= 0) {
+            game.floatingTexts.splice(i, 1);
+            continue;
         }
 
-        updateInterface();
-        break;
-      }
+        ctx.globalAlpha = item.life;
+        ctx.fillStyle = "#ffe08a";
+        ctx.font = "bold 22px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText(item.text, item.x, item.y);
     }
-  }
 
-  // ---------------- KEYBOARD CONTROLS ----------------
+    ctx.globalAlpha = 1;
+}
 
-  window.addEventListener("keydown", (event) => {
+/* -------------------- STAGE MANAGEMENT -------------------- */
+
+function initializeStage() {
+    world.pivot.x = width * 0.5;
+    world.pivot.y = height * 0.13;
+
+    world.platform.angle = -0.65;
+    world.platform.velocity = 0;
+
+    world.platform.length = Math.min(
+        CONFIG.ropeLength,
+        height * 0.38
+    );
+
+    world.platform.x =
+        world.pivot.x + Math.sin(world.platform.angle) *
+        world.platform.length;
+
+    world.platform.y =
+        world.pivot.y + Math.cos(world.platform.angle) *
+        world.platform.length;
+
+    game.rescueCooldown = 0;
+
+    createRescueCharacter();
+    createDiamonds();
+    createHazards();
+}
+
+function loadNextStage() {
+    if (game.stage >= getLevelData().stages.length) {
+        completeLevel();
+        return;
+    }
+
+    initializeStage();
+    updateHUD();
+
+    showFloatingText(
+        "NEXT RESCUE!",
+        width / 2,
+        height * 0.25
+    );
+}
+
+/* -------------------- LEVEL PROGRESSION -------------------- */
+
+function completeLevel() {
+    game.running = false;
+    game.levelComplete = true;
+
+    calculateStars();
+
+    const isFinalLevel = game.level === 2;
+
+    showMessage(
+        isFinalLevel ? "ALL RESCUES COMPLETE!" : "LEVEL COMPLETE!",
+        `Score: ${game.score} | Stars: ${"★".repeat(game.stars)}`
+    );
+}
+
+function calculateStars() {
+    let stars = 1;
+
+    if (game.score >= 600) stars = 2;
+    if (game.score >= 1200) stars = 3;
+
+    if (game.time <= 0) {
+        stars = Math.min(stars, 1);
+    }
+
+    game.stars = stars;
+}
+
+function startNextLevel() {
+    if (game.level >= 2) {
+        restartGame();
+        return;
+    }
+
+    game.level = 2;
+    game.stage = 0;
+
+    game.time = CONFIG.levelTime;
+    game.levelComplete = false;
+    game.running = true;
+
+    initializeStage();
+    updateHUD();
+}
+
+/* -------------------- TIMER -------------------- */
+
+function updateTimer(delta) {
+    if (!game.running || game.paused) return;
+
+    game.time -= delta;
+
+    if (game.time <= 0) {
+        game.time = 0;
+        endGame();
+    }
+}
+
+/* -------------------- GAME OVER -------------------- */
+
+function endGame() {
+    game.running = false;
+    game.gameOver = true;
+
+    showMessage(
+        "MISSION FAILED",
+        `Final Score: ${game.score}`
+    );
+}
+
+/* -------------------- HUD -------------------- */
+
+function updateHUD() {
+    const setText = (id, value) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+    };
+
+    setText("score", game.score);
+    setText("rescues", game.rescues);
+    setText("diamonds", game.diamonds);
+    setText("timer", Math.ceil(game.time));
+    setText("hudLevel", `LEVEL ${game.level}`);
+    setText("levelTitle", getLevelData().name);
+    setText("stageName", getCurrentStage().name);
+    setText(
+        "stageProgress",
+        `${game.stage + 1}/${getLevelData().stages.length}`
+    );
+
+    setText("lives", "♥".repeat(Math.max(0, game.lives)));
+
+    setText(
+        "starProgress",
+        "★".repeat(game.stars) + "☆".repeat(3 - game.stars)
+    );
+
+    const progress = document.getElementById("progressFill");
+
+    if (progress) {
+        const percentage =
+            ((game.stage + 1) / getLevelData().stages.length) * 100;
+
+        progress.style.width = `${percentage}%`;
+    }
+}
+
+/* -------------------- MESSAGE OVERLAY -------------------- */
+
+function showMessage(title, description) {
+    let overlay = document.getElementById("gameMessage");
+
+    if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.id = "gameMessage";
+
+        Object.assign(overlay.style, {
+            position: "absolute",
+            inset: "0",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexDirection: "column",
+            background: "rgba(5,15,28,0.86)",
+            color: "white",
+            zIndex: "1000",
+            fontFamily: "Arial",
+            textAlign: "center",
+            padding: "20px"
+        });
+
+        canvas.parentElement.style.position = "relative";
+        canvas.parentElement.appendChild(overlay);
+    }
+
+    overlay.innerHTML = "";
+
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = description;
+
+    const button = document.createElement("button");
+
+    button.textContent = game.levelComplete
+        ? (game.level === 1 ? "NEXT LEVEL" : "PLAY AGAIN")
+        : "RESTART";
+
+    button.style.cssText =
+        "padding:12px 28px;margin-top:15px;border:0;border-radius:8px;" +
+        "background:#f2c66d;color:#17283b;font-weight:bold;cursor:pointer;";
+
+    button.addEventListener("click", () => {
+        overlay.remove();
+
+        if (game.levelComplete && game.level === 1) {
+            startNextLevel();
+        } else {
+            restartGame();
+        }
+    });
+
+    overlay.append(heading, paragraph, button);
+}
+
+/* -------------------- GAME LOOP -------------------- */
+
+function update(delta) {
+    if (!game.running || game.paused) return;
+
+    game.elapsed += delta;
+
+    if (game.rescueCooldown > 0) {
+        game.rescueCooldown -= delta;
+    }
+
+    updatePendulum(delta);
+    updateHazards(delta);
+    updateTimer(delta);
+
+    if (!game.running) return;
+
+    checkRescue();
+    updateParticles(delta);
+    updateFloatingTexts(delta);
+}
+
+function render(delta) {
+    ctx.clearRect(0, 0, width, height);
+
+    drawBackground(delta);
+    drawDiamonds(delta);
+    drawHazards();
+    drawCharacter();
+    drawRescueIndicator();
+    drawPendulum();
+    updateParticles(delta);
+    updateFloatingTexts(delta);
+
+    if (game.paused) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 38px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("PAUSED", width / 2, height / 2);
+    }
+}
+
+function gameLoop(timestamp) {
+    if (!game.lastTime) game.lastTime = timestamp;
+
+    let delta = (timestamp - game.lastTime) / 1000;
+    game.lastTime = timestamp;
+
+    delta = Math.min(delta, 0.05);
+
+    if (game.running && !game.paused) {
+        game.accumulator += delta;
+
+        while (game.accumulator >= CONFIG.fixedStep) {
+            update(CONFIG.fixedStep);
+            game.accumulator -= CONFIG.fixedStep;
+        }
+    }
+
+    render(delta);
+
+    if (game.running) {
+        updateHUD();
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+/* -------------------- CONTROLS -------------------- */
+
+function setControl(key, pressed) {
+    if (key === "left") game.leftPressed = pressed;
+    if (key === "right") game.rightPressed = pressed;
+}
+
+window.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
 
-    if (
-      key === "arrowleft" ||
-      key === "arrowright" ||
-      key === " "
-    ) {
-      event.preventDefault();
+    if (["arrowleft", "arrowright", " "].includes(key)) {
+        event.preventDefault();
     }
 
     if (key === "arrowleft" || key === "a") {
-      keys.left = true;
+        setControl("left", true);
     }
 
     if (key === "arrowright" || key === "d") {
-      keys.right = true;
+        setControl("right", true);
     }
 
-    if (key === " " && !event.repeat) {
-      attemptRescue();
+    if (key === " " && game.running && !game.paused) {
+        game.rescuePressed = true;
     }
 
-    if (key === "p" && !event.repeat) {
-      togglePause();
+    if (key === "p") {
+        togglePause();
     }
 
-    if (key === "r" && !event.repeat) {
-      restartLevel();
+    if (key === "r") {
+        restartGame();
     }
-  });
+});
 
-  window.addEventListener("keyup", (event) => {
+window.addEventListener("keyup", (event) => {
     const key = event.key.toLowerCase();
 
     if (key === "arrowleft" || key === "a") {
-      keys.left = false;
+        setControl("left", false);
     }
 
     if (key === "arrowright" || key === "d") {
-      keys.right = false;
+        setControl("right", false);
     }
-  });
+});
 
-  window.addEventListener("blur", () => {
-    keys.left = false;
-    keys.right = false;
-  });
+window.addEventListener("blur", () => {
+    game.leftPressed = false;
+    game.rightPressed = false;
+});
 
-  // ---------------- MOBILE CONTROLS ----------------
+/* -------------------- TOUCH CONTROLS -------------------- */
 
-  function holdButton(id, direction) {
+function bindTouchControl(id, direction) {
     const button = document.getElementById(id);
 
     if (!button) return;
 
     button.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-      keys[direction] = true;
+        event.preventDefault();
+        setControl(direction, true);
     });
 
-    ["pointerup", "pointerleave", "pointercancel"].forEach(type => {
-      button.addEventListener(type, () => {
-        keys[direction] = false;
-      });
+    button.addEventListener("pointerup", () => {
+        setControl(direction, false);
     });
-  }
 
-  holdButton("leftButton", "left");
-  holdButton("rightButton", "right");
+    button.addEventListener("pointerleave", () => {
+        setControl(direction, false);
+    });
 
-  document.getElementById("rescueButton")
-    ?.addEventListener("click", attemptRescue);
+    button.addEventListener("pointercancel", () => {
+        setControl(direction, false);
+    });
+}
 
-  // ---------------- INTERFACE ----------------
+bindTouchControl("leftButton", "left");
+bindTouchControl("rightButton", "right");
 
-  function updateInterface() {
-    document.getElementById("scoreValue").textContent = score;
-    document.getElementById("livesValue").textContent = lives;
-    document.getElementById("rescueValue").textContent =
-      `${stage} / ${objectives().length}`;
+const rescueButton = document.getElementById("rescueButton");
 
-    document.getElementById("levelLabel").textContent =
-      `LEVEL ${level}`;
-
-    const target = getTarget();
-
-    document.getElementById("stageLabel").textContent =
-      target ? target.name : "Completed";
-
-    document.getElementById("progressFill").style.width =
-      `${(stage / objectives().length) * 100}%`;
-  }
-
-  function showMessage(text) {
-    message = text;
-    messageTime = 2.5;
-
-    document.getElementById("gameMessage").textContent = text;
-  }
-
-  // ---------------- OVERLAY ----------------
-
-  function showOverlay(title, description, buttonText, action) {
-    paused = true;
-    keys.left = false;
-    keys.right = false;
-
-    document.getElementById("overlayTitle").textContent = title;
-    document.getElementById("overlayDescription").textContent =
-      description;
-
-    const button = document.getElementById("startButton");
-
-    button.textContent = buttonText;
-    button.onclick = action;
-
-    document.getElementById("gameOverlay").classList.remove("hidden");
-  }
-
-  function hideOverlay() {
-    document.getElementById("gameOverlay").classList.add("hidden");
-  }
-
-  function startGame() {
-    started = true;
-    paused = false;
-    gameOver = false;
-
-    hideOverlay();
-    showMessage("Use LEFT and RIGHT to swing. Press SPACE to rescue.");
-  }
-
-  function startLevel2() {
-    level = 2;
-    stage = 0;
-    lives = 3;
-
-    hazardClock = 0;
-    invulnerability = 0;
-
-    pendulum.angle = 0.25;
-    pendulum.velocity = 0;
-
-    started = true;
-    paused = false;
-    gameOver = false;
-
-    updateInterface();
-    hideOverlay();
-
-    showMessage("LEVEL 2: Watch out for moving hazards!");
-  }
-
-  function togglePause() {
-    if (!started || gameOver) return;
-
-    if (!paused) {
-      showOverlay(
-        "GAME PAUSED",
-        "Take a break. Press RESUME when you are ready.",
-        "RESUME",
-        () => {
-          paused = false;
-          hideOverlay();
+if (rescueButton) {
+    rescueButton.addEventListener("click", () => {
+        if (game.running && !game.paused) {
+            game.rescuePressed = true;
         }
-      );
-    } else {
-      paused = false;
-      hideOverlay();
-    }
-  }
+    });
+}
 
-  function restartLevel() {
-    stage = 0;
-    lives = 3;
-    rescued = 0;
+/* -------------------- PAUSE / RESTART -------------------- */
 
-    pendulum.angle = 0.25;
-    pendulum.velocity = 0;
+function togglePause() {
+    if (!game.running) return;
 
-    hazardClock = 0;
-    invulnerability = 0;
-    transitionTime = 0;
-    rescueFlash = 0;
+    game.paused = !game.paused;
 
-    started = true;
-    paused = false;
-    gameOver = false;
+    const button = document.getElementById("pauseButton");
 
-    updateInterface();
-    hideOverlay();
-
-    showMessage("Mission restarted!");
-  }
-
-  document.getElementById("startButton").onclick = startGame;
-
-  document.getElementById("pauseButton")
-    .addEventListener("click", togglePause);
-
-  document.getElementById("restartButton")
-    .addEventListener("click", restartLevel);
-
-  // ---------------- BACKGROUND DRAWING ----------------
-
-  function drawBackground() {
-    const gradient = ctx.createLinearGradient(0, 0, 0, H);
-
-    if (level === 1) {
-      gradient.addColorStop(0, "#183957");
-      gradient.addColorStop(1, "#426b77");
-    } else {
-      gradient.addColorStop(0, "#20233e");
-      gradient.addColorStop(1, "#61445b");
+    if (button) {
+        button.textContent = game.paused ? "RESUME" : "PAUSE";
     }
 
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, W, H);
-
-    // Distant stars and lights.
-    for (let i = 0; i < 45; i++) {
-      const x = (i * 197 + 35) % W;
-      const y = (i * 83 + 25) % 270;
-
-      ctx.fillStyle = "rgba(255,255,255,0.35)";
-      ctx.beginPath();
-      ctx.arc(x, y, 2, 0, Math.PI * 2);
-      ctx.fill();
+    if (game.paused) {
+        game.leftPressed = false;
+        game.rightPressed = false;
     }
+}
 
-    // Distant scenery.
-    ctx.fillStyle = level === 1 ? "#294e5c" : "#39334e";
+function restartGame() {
+    game.running = true;
+    game.paused = false;
+    game.gameOver = false;
+    game.levelComplete = false;
 
-    ctx.beginPath();
-    ctx.moveTo(0, 410);
-    ctx.lineTo(180, 330);
-    ctx.lineTo(310, 410);
-    ctx.lineTo(470, 345);
-    ctx.lineTo(650, 410);
-    ctx.lineTo(840, 330);
-    ctx.lineTo(1100, 415);
-    ctx.lineTo(1100, 560);
-    ctx.lineTo(0, 560);
-    ctx.closePath();
-    ctx.fill();
+    game.level = 1;
+    game.stage = 0;
 
-    // Ground.
-    ctx.fillStyle = level === 1 ? "#243f3e" : "#302b40";
-    ctx.fillRect(0, 490, W, 70);
+    game.score = 0;
+    game.rescues = 0;
+    game.diamonds = 0;
+    game.lives = 3;
 
-    ctx.fillStyle = "rgba(255,255,255,0.15)";
-    ctx.fillRect(0, 490, W, 4);
-  }
+    game.time = CONFIG.levelTime;
+    game.stars = 0;
 
-  // ---------------- TARGET DRAWING ----------------
+    game.rescueCooldown = 0;
+    game.rescuePressed = false;
 
-  function drawTarget() {
-    const target = getTarget();
+    game.leftPressed = false;
+    game.rightPressed = false;
 
-    if (!target) return;
+    game.accumulator = 0;
+    game.lastTime = 0;
 
-    const pulse = 1 + Math.sin(performance.now() / 180) * 0.09;
-
-    ctx.save();
-    ctx.translate(target.x, target.y);
+    game.particles = [];
+    game.floatingTexts = [];
+    game.collectedDiamonds.clear();
+    game.completedRescues.clear();
 
-    ctx.shadowColor = "#ffd166";
-    ctx.shadowBlur = 25;
-
-    ctx.strokeStyle = "#ffdb85";
-    ctx.lineWidth = 4;
-
-    ctx.beginPath();
-    ctx.arc(0, 0, 35 * pulse, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.shadowBlur = 0;
-
-    ctx.fillStyle = "rgba(255,209,102,0.2)";
-    ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#fff4d5";
-    ctx.font = "bold 12px Arial";
-    ctx.textAlign = "center";
-    ctx.fillText("RESCUE", 0, 4);
-
-    ctx.restore();
-  }
-
-  // ---------------- HAZARD DRAWING ----------------
-
-  function drawHazards() {
-    if (level !== 2) return;
-
-    for (const hazard of hazards) {
-      ctx.save();
-
-      ctx.strokeStyle = "rgba(255,100,100,0.55)";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([7, 6]);
-
-      ctx.beginPath();
-      ctx.arc(
-        hazard.x,
-        hazard.y,
-        hazard.radius + 13,
-        0,
-        Math.PI * 2
-      );
-      ctx.stroke();
-
-      ctx.setLineDash([]);
-
-      ctx.shadowColor = "#ff4d5d";
-      ctx.shadowBlur = 17;
-
-      ctx.fillStyle = "#ff5966";
-      ctx.beginPath();
-      ctx.arc(
-        hazard.x,
-        hazard.y,
-        hazard.radius,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-
-      ctx.shadowBlur = 0;
-
-      ctx.strokeStyle = "#ffd8d8";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.restore();
-    }
-  }
-
-  // ---------------- PENDULUM DRAWING ----------------
-
-  function drawPendulum() {
-    const platform = platformPosition();
-
-    // Draw the rope from the fixed pivot to the platform.
-    ctx.save();
-
-    ctx.lineCap = "round";
-
-    // Rope shadow.
-    ctx.beginPath();
-    ctx.moveTo(pivot.x + 3, pivot.y + 4);
-    ctx.lineTo(platform.x + 3, platform.y + 4);
-    ctx.strokeStyle = "rgba(0,0,0,0.35)";
-    ctx.lineWidth = 10;
-    ctx.stroke();
-
-    // Main rope.
-    ctx.beginPath();
-    ctx.moveTo(pivot.x, pivot.y);
-    ctx.lineTo(platform.x, platform.y);
-    ctx.strokeStyle = "#f4d7a0";
-    ctx.lineWidth = 6;
-    ctx.stroke();
-
-    // Rope highlight.
-    ctx.beginPath();
-    ctx.moveTo(pivot.x - 1, pivot.y);
-    ctx.lineTo(platform.x - 1, platform.y);
-    ctx.strokeStyle = "#fff3d7";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.restore();
-
-    // Draw the platform rotated with the pendulum.
-    ctx.save();
-
-    ctx.translate(platform.x, platform.y);
-    ctx.rotate(pendulum.angle);
-
-    ctx.shadowColor = "rgba(0,0,0,0.4)";
-    ctx.shadowBlur = 12;
-    ctx.shadowOffsetY = 5;
-
-    const metal = ctx.createLinearGradient(
-      0, -12, 0, 12
-    );
-
-    metal.addColorStop(0, "#ffe5a7");
-    metal.addColorStop(0.5, "#d6a45c");
-    metal.addColorStop(1, "#9c6936");
-
-    ctx.fillStyle = metal;
-    ctx.strokeStyle = "#fff0c5";
-    ctx.lineWidth = 2;
-
-    ctx.beginPath();
-    ctx.rect(
-      -pendulum.width / 2,
-      -pendulum.height / 2,
-      pendulum.width,
-      pendulum.height
-    );
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-
-    // Platform details.
-    ctx.fillStyle = "#fff0c5";
-    ctx.fillRect(-43, -4, 86, 3);
-
-    ctx.fillStyle = "#76502e";
-
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.arc(i * 20, 4, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
-
-    // Fixed overhead support.
-    ctx.fillStyle = "#8797a9";
-    ctx.fillRect(pivot.x - 5, 0, 10, pivot.y);
-
-    ctx.fillStyle = "#c2ccd8";
-    ctx.fillRect(pivot.x - 65, 0, 130, 13);
-
-    // Pivot joint.
-    ctx.beginPath();
-    ctx.arc(pivot.x, pivot.y, 14, 0, Math.PI * 2);
-    ctx.fillStyle = "#f5c36e";
-    ctx.fill();
-
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#fff0c5";
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(pivot.x, pivot.y, 5, 0, Math.PI * 2);
-    ctx.fillStyle = "#674a2e";
-    ctx.fill();
-
-    // Rescue sparkle effect.
-    if (rescueFlash > 0) {
-      ctx.save();
-
-      ctx.globalAlpha = rescueFlash;
-
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        const radius = 25 + (1 - rescueFlash) * 55;
-
-        const x = platform.x + Math.cos(a) * radius;
-        const y = platform.y + Math.sin(a) * radius;
-
-        ctx.fillStyle = "#ffe27a";
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.restore();
-    }
-
-    // Brief blinking effect after a hazard collision.
-    if (invulnerability > 0 && Math.floor(performance.now() / 100) % 2 === 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(
-        platform.x - 65,
-        platform.y - 16,
-        130,
-        32
-      );
-      ctx.restore();
-    }
-  }
-
-  // ---------------- CANVAS TEXT ----------------
-
-  function drawGameText() {
-    ctx.save();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 18px Arial";
-    ctx.textAlign = "left";
-    ctx.fillText(`LEVEL ${level}`, 25, 35);
-
-    ctx.font = "14px Arial";
-    ctx.fillStyle = "#e4edf7";
-    ctx.fillText(`Score: ${score}`, 25, 60);
-    ctx.fillText(`Lives: ${lives}`, 25, 82);
-
-    const target = getTarget();
-
-    if (target) {
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#ffe3a8";
-      ctx.font = "bold 15px Arial";
-      ctx.fillText(target.name, W - 25, 35);
-    }
-
-    if (messageTime > 0) {
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 16px Arial";
-      ctx.shadowColor = "#000000";
-      ctx.shadowBlur = 6;
-      ctx.fillText(message, W / 2, 535);
-    }
-
-    ctx.restore();
-  }
-
-  // ---------------- MAIN DRAW ----------------
-
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
-
-    drawBackground();
-    drawTarget();
-    drawHazards();
-
-    // The pendulum is always drawn, even before Start.
-    drawPendulum();
-
-    drawGameText();
-  }
-
-  // ---------------- GAME LOOP ----------------
-
-  function gameLoop(timestamp) {
-    if (!previousTime) previousTime = timestamp;
-
-    let frameTime = (timestamp - previousTime) / 1000;
-    previousTime = timestamp;
-
-    frameTime = Math.min(frameTime, 0.05);
-
-    if (started && !paused && !gameOver) {
-      accumulator += frameTime;
-
-      while (accumulator >= FIXED_STEP) {
-        updatePhysics(FIXED_STEP);
-        accumulator -= FIXED_STEP;
-      }
-
-      finishRescueTransition(frameTime);
-
-      if (messageTime > 0) {
-        messageTime = Math.max(0, messageTime - frameTime);
-      }
-    }
-
-    draw();
+    initializeStage();
+    updateHUD();
+}
+
+/* -------------------- BUTTON CONNECTIONS -------------------- */
+
+const pauseButton = document.getElementById("pauseButton");
+
+if (pauseButton) {
+    pauseButton.addEventListener("click", togglePause);
+}
+
+const restartButton = document.getElementById("restartButton");
+
+if (restartButton) {
+    restartButton.addEventListener("click", restartGame);
+}
+
+const startButton = document.getElementById("startButton");
+
+if (startButton) {
+    startButton.addEventListener("click", () => {
+        const overlay = document.getElementById("gameMessage");
+        if (overlay) overlay.remove();
+
+        restartGame();
+    });
+}
+
+/* -------------------- INITIALIZATION -------------------- */
+
+function initializeGame() {
+    resizeCanvas();
+    createEnvironment();
+
+    initializeStage();
+    updateHUD();
+
+    game.running = true;
+    game.lastTime = 0;
 
     requestAnimationFrame(gameLoop);
-  }
+}
 
-  // ---------------- STARTUP ----------------
+initializeGame();
 
-  updateInterface();
+/* =========================================================
+   END OF G0425 - PENDULUM RESCUE
+   Prompts 1–17 implementation
+   ========================================================= */
 
-  // Draw the pendulum immediately.
-  draw();
+(() => {
+    "use strict";
 
-  // Start the continuous animation.
-  requestAnimationFrame(gameLoop);
+    /* =========================================
+       PENDULUM RESCUE
+       G0425 - Main Game Engine
+       Exactly 2 playable levels
+    ========================================= */
 
-  console.log("G0425 Pendulum Rescue loaded successfully.");
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    if (!canvas || !ctx) {
+        console.error("Pendulum Rescue: Game canvas not found.");
+        return;
+    }
+
+    const $ = (id) => document.getElementById(id);
+
+    /* =========================================
+       DOM ELEMENTS
+    ========================================= */
+
+    const UI = {
+        mainMenu: $("mainMenu"),
+        levelMenu: $("levelMenu"),
+        howPanel: $("howPanel"),
+        settingsPanel: $("settingsPanel"),
+        creditsPanel: $("creditsPanel"),
+
+        gameHud: $("gameHud"),
+        pausePanel: $("pausePanel"),
+        resultPanel: $("resultPanel"),
+
+        playBtn: $("playBtn"),
+        levelsBtn: $("levelsBtn"),
+        howBtn: $("howBtn"),
+        settingsBtn: $("settingsBtn"),
+        creditsBtn: $("creditsBtn"),
+
+        level2Choice: $("level2Choice"),
+
+        musicToggle: $("musicToggle"),
+        sfxToggle: $("sfxToggle"),
+        volumeSlider: $("volumeSlider"),
+        volumeValue: $("volumeValue"),
+
+        hudLevel: $("hudLevel"),
+        hudScore: $("hudScore"),
+        hudTime: $("hudTime"),
+        hudRescues: $("hudRescues"),
+        hudDiamonds: $("hudDiamonds"),
+
+        pauseBtn: $("pauseBtn"),
+        restartBtn: $("restartBtn"),
+        menuBtn: $("menuBtn"),
+
+        hintText: $("hintText"),
+
+        touchLeft: $("touchLeft"),
+        touchRight: $("touchRight"),
+        touchRescue: $("touchRescue"),
+
+        resumeBtn: $("resumeBtn"),
+        pauseRestartBtn: $("pauseRestartBtn"),
+
+        resultEyebrow: $("resultEyebrow"),
+        resultTitle: $("resultTitle"),
+        resultMessage: $("resultMessage"),
+        resultScore: $("resultScore"),
+        resultTime: $("resultTime"),
+        resultStars: $("resultStars"),
+        resultDiamonds: $("resultDiamonds"),
+        resultActions: $("resultActions")
+    };
+
+    /* =========================================
+       GAME CONSTANTS
+    ========================================= */
+
+    const WORLD = {
+        width: 1000,
+        height: 650
+    };
+
+    const COLORS = {
+        background: "#10172b",
+        gold: "#ffd166",
+        cyan: "#67e8f9",
+        white: "#f7fbff",
+        red: "#ff7474",
+        green: "#79e6a5"
+    };
+
+    const LEVELS = {
+        1: {
+            name: "The First Rescue",
+            targets: [
+                { x: 270, y: 490 },
+                { x: 730, y: 490 },
+                { x: 500, y: 535 }
+            ],
+            diamonds: [
+                { x: 300, y: 340 },
+                { x: 700, y: 340 },
+                { x: 500, y: 250 }
+            ],
+            hazards: []
+        },
+
+        2: {
+            name: "The Hazard Rescue",
+            targets: [
+                { x: 230, y: 490 },
+                { x: 500, y: 535 },
+                { x: 770, y: 490 }
+            ],
+            diamonds: [
+                { x: 300, y: 300 },
+                { x: 700, y: 300 },
+                { x: 500, y: 220 }
+            ],
+            hazards: [
+                { x: 500, y: 390, radius: 27, speed: 1.2, range: 180, phase: 0 },
+                { x: 500, y: 450, radius: 20, speed: 1.7, range: 110, phase: 2 }
+            ]
+        }
+    };
+
+    /* =========================================
+       GAME STATE
+    ========================================= */
+
+    let state = "menu";
+    let currentLevel = 1;
+
+    let unlockedLevel2 = false;
+
+    let score = 0;
+    let rescues = 0;
+    let diamondsCollected = 0;
+
+    let elapsedTime = 0;
+    let levelStartTime = 0;
+
+    let animationFrame = null;
+    let previousTime = 0;
+    let accumulator = 0;
+
+    const FIXED_STEP = 1 / 60;
+
+    let screenScale = 1;
+    let screenOffsetX = 0;
+    let screenOffsetY = 0;
+
+    const input = {
+        left: false,
+        right: false
+    };
+
+    const particles = [];
+    const floatingTexts = [];
+
+    let levelData = null;
+
+    let targets = [];
+    let diamonds = [];
+    let hazards = [];
+
+    let rescueCooldown = 0;
+    let collisionFlash = 0;
+    let celebrationTimer = 0;
+
+    let totalCampaignScore = 0;
+
+    /* =========================================
+       PENDULUM PHYSICS
+    ========================================= */
+
+    const pendulum = {
+        pivotX: 500,
+        pivotY: 90,
+
+        length: 310,
+
+        angle: -0.25,
+        velocity: 0,
+
+        gravity: 2.1,
+        damping: 0.994,
+        controlPower: 3.6,
+
+        platformWidth: 115,
+        platformHeight: 24,
+
+        x: 0,
+        y: 0
+    };
+
+    function updatePendulumPosition() {
+        pendulum.x =
+            pendulum.pivotX +
+            Math.sin(pendulum.angle) * pendulum.length;
+
+        pendulum.y =
+            pendulum.pivotY +
+            Math.cos(pendulum.angle) * pendulum.length;
+    }
+
+    function updatePhysics(dt) {
+        const control =
+            (input.right ? 1 : 0) -
+            (input.left ? 1 : 0);
+
+        const acceleration =
+            -(pendulum.gravity / pendulum.length) *
+            Math.sin(pendulum.angle);
+
+        const controlAcceleration =
+            control * pendulum.controlPower / pendulum.length;
+
+        pendulum.velocity +=
+            (acceleration + controlAcceleration) * dt;
+
+        pendulum.velocity *= Math.pow(pendulum.damping, dt * 60);
+
+        pendulum.angle += pendulum.velocity * dt;
+
+        // Keep the pendulum within its safe swing range.
+        const maxAngle = 1.15;
+
+        if (pendulum.angle > maxAngle) {
+            pendulum.angle = maxAngle;
+            pendulum.velocity *= -0.45;
+        }
+
+        if (pendulum.angle < -maxAngle) {
+            pendulum.angle = -maxAngle;
+            pendulum.velocity *= -0.45;
+        }
+
+        updatePendulumPosition();
+    }
+
+    updatePendulumPosition();
+
+    /* =========================================
+       CANVAS RESIZING
+    ========================================= */
+
+    function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+
+        screenScale = Math.min(
+            width / WORLD.width,
+            height / WORLD.height
+        );
+
+        screenOffsetX =
+            (width - WORLD.width * screenScale) / 2;
+
+        screenOffsetY =
+            (height - WORLD.height * screenScale) / 2;
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function beginWorldDrawing() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        ctx.setTransform(
+            dpr * screenScale,
+            0,
+            0,
+            dpr * screenScale,
+            dpr * screenOffsetX,
+            dpr * screenOffsetY
+        );
+    }
+
+    /* =========================================
+       AUDIO SYSTEM
+    ========================================= */
+
+    const audio = {
+        context: null,
+        master: null,
+        musicEnabled: true,
+        sfxEnabled: true,
+        volume: 0.35,
+        musicTimer: null,
+        musicStep: 0,
+        initialized: false
+    };
+
+    function initializeAudio() {
+        if (audio.initialized) {
+            if (audio.context && audio.context.state === "suspended") {
+                audio.context.resume().catch(() => {});
+            }
+            return;
+        }
+
+        const AudioContextClass =
+            window.AudioContext || window.webkitAudioContext;
+
+        if (!AudioContextClass) return;
+
+        try {
+            audio.context = new AudioContextClass();
+
+            audio.master = audio.context.createGain();
+            audio.master.gain.value = audio.volume;
+
+            audio.master.connect(audio.context.destination);
+
+            audio.initialized = true;
+
+            if (audio.context.state === "suspended") {
+                audio.context.resume().catch(() => {});
+            }
+
+            startMusic();
+        } catch (error) {
+            console.warn("Audio could not be initialized.", error);
+        }
+    }
+
+    function playTone(
+        frequency,
+        duration = 0.15,
+        type = "sine",
+        volume = 0.15
+    ) {
+        if (!audio.initialized || !audio.context) return;
+        if (!audio.sfxEnabled) return;
+
+        const oscillator = audio.context.createOscillator();
+        const gain = audio.context.createGain();
+
+        const now = audio.context.currentTime;
+
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(frequency, now);
+
+        gain.gain.setValueAtTime(
+            volume * audio.volume,
+            now
+        );
+
+        gain.gain.exponentialRampToValueAtTime(
+            0.001,
+            now + duration
+        );
+
+        oscillator.connect(gain);
+        gain.connect(audio.master);
+
+        oscillator.start(now);
+        oscillator.stop(now + duration);
+    }
+
+    function playSound(name) {
+        if (!audio.sfxEnabled) return;
+
+        switch (name) {
+            case "button":
+                playTone(550, 0.08, "sine", 0.08);
+                break;
+
+            case "diamond":
+                playTone(880, 0.12, "sine", 0.13);
+                setTimeout(() => {
+                    playTone(1175, 0.14, "sine", 0.1);
+                }, 70);
+                break;
+
+            case "rescue":
+                playTone(523, 0.18, "sine", 0.15);
+                setTimeout(() => playTone(659, 0.18), 100);
+                setTimeout(() => playTone(784, 0.25), 200);
+                break;
+
+            case "collision":
+                playTone(115, 0.2, "triangle", 0.18);
+                break;
+
+            case "star":
+                playTone(1046, 0.18, "sine", 0.12);
+                break;
+
+            case "victory":
+                playTone(523, 0.2);
+                setTimeout(() => playTone(659, 0.2), 150);
+                setTimeout(() => playTone(784, 0.2), 300);
+                setTimeout(() => playTone(1046, 0.35), 450);
+                break;
+        }
+    }
+
+    function startMusic() {
+        if (!audio.initialized || audio.musicTimer) return;
+
+        const notes = [
+            261.63, 329.63, 392.00, 329.63,
+            293.66, 349.23, 440.00, 349.23
+        ];
+
+        audio.musicTimer = setInterval(() => {
+            if (
+                !audio.musicEnabled ||
+                state === "menu" ||
+                state === "paused" ||
+                state === "result"
+            ) {
+                return;
+            }
+
+            if (!audio.context || audio.context.state !== "running") {
+                return;
+            }
+
+            const frequency = notes[audio.musicStep % notes.length];
+
+            audio.musicStep++;
+
+            if (!audio.sfxEnabled) {
+                // Background music is independent of SFX.
+            }
+
+            const oscillator = audio.context.createOscillator();
+            const gain = audio.context.createGain();
+
+            const now = audio.context.currentTime;
+
+            oscillator.type = "sine";
+            oscillator.frequency.value = frequency;
+
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(
+                0.035 * audio.volume,
+                now + 0.08
+            );
+            gain.gain.exponentialRampToValueAtTime(
+                0.0001,
+                now + 0.7
+            );
+
+            oscillator.connect(gain);
+            gain.connect(audio.master);
+
+            oscillator.start(now);
+            oscillator.stop(now + 0.72);
+
+        }, 650);
+    }
+
+    function stopMusic() {
+        if (audio.musicTimer) {
+            clearInterval(audio.musicTimer);
+            audio.musicTimer = null;
+        }
+    }
+
+    function updateAudioSettings() {
+        audio.musicEnabled =
+            UI.musicToggle ? UI.musicToggle.checked : true;
+
+        audio.sfxEnabled =
+            UI.sfxToggle ? UI.sfxToggle.checked : true;
+
+        audio.volume =
+            UI.volumeSlider
+                ? Number(UI.volumeSlider.value) / 100
+                : 0.35;
+
+        if (audio.master) {
+            audio.master.gain.value = audio.volume;
+        }
+
+        if (UI.volumeValue) {
+            UI.volumeValue.textContent =
+                Math.round(audio.volume * 100) + "%";
+        }
+
+        if (audio.musicEnabled) {
+            startMusic();
+        }
+    }
+
+    /* =========================================
+       PARTICLE SYSTEM
+    ========================================= */
+
+    function createParticles(
+        x,
+        y,
+        amount = 18,
+        color = COLORS.gold,
+        speed = 180
+    ) {
+        for (let i = 0; i < amount; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const velocity = Math.random() * speed + 30;
+
+            particles.push({
+                x,
+                y,
+
+                vx: Math.cos(angle) * velocity,
+                vy: Math.sin(angle) * velocity,
+
+                life: 0.5 + Math.random() * 0.7,
+                maxLife: 1.2,
+
+                size: 2 + Math.random() * 4,
+                color,
+
+                gravity: 110
+            });
+        }
+    }
+
+    function updateParticles(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+
+            p.vy += p.gravity * dt;
+
+            p.life -= dt;
+
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+            }
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const text = floatingTexts[i];
+
+            text.y -= 35 * dt;
+            text.life -= dt;
+
+            if (text.life <= 0) {
+                floatingTexts.splice(i, 1);
+            }
+        }
+
+        if (particles.length > 400) {
+            particles.splice(0, particles.length - 400);
+        }
+    }
+
+    function addFloatingText(x, y, message, color = COLORS.gold) {
+        floatingTexts.push({
+            x,
+            y,
+            message,
+            color,
+            life: 1.1
+        });
+    }
+
+    function drawParticles() {
+        for (const p of particles) {
+            ctx.save();
+
+            ctx.globalAlpha = Math.max(
+                0,
+                Math.min(1, p.life / p.maxLife)
+            );
+
+            ctx.fillStyle = p.color;
+
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = p.color;
+
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        for (const text of floatingTexts) {
+            ctx.save();
+
+            ctx.globalAlpha = Math.max(0, text.life);
+
+            ctx.fillStyle = text.color;
+            ctx.font = "bold 19px sans-serif";
+            ctx.textAlign = "center";
+
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = text.color;
+
+            ctx.fillText(text.message, text.x, text.y);
+
+            ctx.restore();
+        }
+    }
+
+    /* =========================================
+       BACKGROUND
+    ========================================= */
+
+    const stars = Array.from({ length: 85 }, () => ({
+        x: Math.random() * WORLD.width,
+        y: Math.random() * WORLD.height,
+        radius: Math.random() * 1.8 + 0.3,
+        phase: Math.random() * Math.PI * 2
+    }));
+
+    function drawBackground(time) {
+        const gradient = ctx.createLinearGradient(
+            0, 0, 0, WORLD.height
+        );
+
+        gradient.addColorStop(0, "#10172b");
+        gradient.addColorStop(0.6, "#182e4c");
+        gradient.addColorStop(1, "#23445e");
+
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+
+        for (const star of stars) {
+            const alpha =
+                0.3 +
+                Math.sin(time * 0.0015 + star.phase) * 0.25;
+
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = "#dff8ff";
+
+            ctx.beginPath();
+            ctx.arc(
+                star.x,
+                star.y,
+                star.radius,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+        }
+
+        ctx.globalAlpha = 1;
+
+        // Distant mountains
+        ctx.fillStyle = "#182d46";
+
+        ctx.beginPath();
+        ctx.moveTo(0, 440);
+        ctx.lineTo(150, 290);
+        ctx.lineTo(300, 430);
+        ctx.lineTo(470, 260);
+        ctx.lineTo(650, 430);
+        ctx.lineTo(830, 300);
+        ctx.lineTo(1000, 440);
+        ctx.lineTo(1000, 650);
+        ctx.lineTo(0, 650);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ground
+        const groundGradient = ctx.createLinearGradient(
+            0, 500, 0, 650
+        );
+
+        groundGradient.addColorStop(0, "#254f65");
+        groundGradient.addColorStop(1, "#122b42");
+
+        ctx.fillStyle = groundGradient;
+        ctx.fillRect(0, 550, WORLD.width, 100);
+
+        ctx.fillStyle = "rgba(103,232,249,0.13)";
+        ctx.fillRect(0, 550, WORLD.width, 3);
+    }
+
+    /* =========================================
+       PENDULUM DRAWING
+    ========================================= */
+
+    function drawPendulum() {
+        const x = pendulum.x;
+        const y = pendulum.y;
+
+        // Pivot support
+        ctx.strokeStyle = "#8198b3";
+        ctx.lineWidth = 8;
+
+        ctx.beginPath();
+        ctx.moveTo(pendulum.pivotX, 0);
+        ctx.lineTo(pendulum.pivotX, pendulum.pivotY);
+        ctx.stroke();
+
+        // Pivot
+        ctx.fillStyle = "#dce8f7";
+        ctx.beginPath();
+        ctx.arc(
+            pendulum.pivotX,
+            pendulum.pivotY,
+            12,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        // Rope
+        ctx.strokeStyle = "#e1eaf5";
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+        ctx.moveTo(pendulum.pivotX, pendulum.pivotY);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+
+        // Platform shadow
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(-pendulum.angle);
+
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        ctx.fillRect(
+            -pendulum.platformWidth / 2 + 5,
+            -pendulum.platformHeight / 2 + 8,
+            pendulum.platformWidth,
+            pendulum.platformHeight
+        );
+
+        // Platform body
+        const platformGradient = ctx.createLinearGradient(
+            0,
+            -pendulum.platformHeight,
+            0,
+            pendulum.platformHeight
+        );
+
+        platformGradient.addColorStop(0, "#ffe39a");
+        platformGradient.addColorStop(1, "#e69b42");
+
+        ctx.fillStyle = platformGradient;
+
+        roundRect(
+            ctx,
+            -pendulum.platformWidth / 2,
+            -pendulum.platformHeight / 2,
+            pendulum.platformWidth,
+            pendulum.platformHeight,
+            8
+        );
+
+        ctx.fill();
+
+        ctx.strokeStyle = "#fff1c6";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Platform lights
+        ctx.fillStyle = "#fff8df";
+
+        ctx.beginPath();
+        ctx.arc(-35, -2, 3, 0, Math.PI * 2);
+        ctx.arc(35, -2, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    function roundRect(ctx, x, y, width, height, radius) {
+        ctx.beginPath();
+
+        ctx.roundRect(
+            x,
+            y,
+            width,
+            height,
+            radius
+        );
+    }
+
+    /* =========================================
+       TARGET DRAWING
+    ========================================= */
+
+    function drawTargets() {
+        for (const target of targets) {
+            if (target.rescued) continue;
+
+            ctx.save();
+
+            ctx.fillStyle = "rgba(103,232,249,0.15)";
+            ctx.strokeStyle = COLORS.cyan;
+            ctx.lineWidth = 2;
+
+            ctx.beginPath();
+            ctx.arc(
+                target.x,
+                target.y,
+                30,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = "#f7fbff";
+
+            ctx.beginPath();
+            ctx.arc(
+                target.x,
+                target.y - 8,
+                8,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+
+            ctx.fillStyle = "#67e8f9";
+
+            ctx.beginPath();
+            ctx.roundRect(
+                target.x - 12,
+                target.y + 2,
+                24,
+                18,
+                6
+            );
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    /* =========================================
+       DIAMOND DRAWING
+    ========================================= */
+
+    function drawDiamonds(time) {
+        for (const diamond of diamonds) {
+            if (diamond.collected) continue;
+
+            const bob = Math.sin(time * 0.003 + diamond.x) * 5;
+
+            ctx.save();
+
+            ctx.translate(diamond.x, diamond.y + bob);
+            ctx.rotate(Math.PI / 4);
+
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = COLORS.cyan;
+
+            ctx.fillStyle = "#67e8f9";
+
+            ctx.fillRect(-9, -9, 18, 18);
+
+            ctx.fillStyle = "#e8fdff";
+            ctx.fillRect(-4, -4, 7, 7);
+
+            ctx.restore();
+        }
+    }
+
+    /* =========================================
+       HAZARDS
+    ========================================= */
+
+    function updateHazards(time) {
+        for (const hazard of hazards) {
+            hazard.x =
+                500 +
+                Math.sin(time * hazard.speed + hazard.phase) *
+                hazard.range;
+        }
+    }
+
+    function drawHazards() {
+        for (const hazard of hazards) {
+            ctx.save();
+
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = COLORS.red;
+
+            ctx.fillStyle = "#ff626f";
+
+            ctx.beginPath();
+            ctx.arc(
+                hazard.x,
+                hazard.y,
+                hazard.radius,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+
+            ctx.strokeStyle = "#ffc1c1";
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+    }
+
+    /* =========================================
+       LEVEL INITIALIZATION
+    ========================================= */
+
+    function loadLevel(levelNumber) {
+        if (!LEVELS[levelNumber]) return;
+
+        currentLevel = levelNumber;
+        levelData = LEVELS[levelNumber];
+
+        targets = levelData.targets.map((target) => ({
+            ...target,
+            rescued: false
+        }));
+
+        diamonds = levelData.diamonds.map((diamond) => ({
+            ...diamond,
+            collected: false
+        }));
+
+        hazards = levelData.hazards.map((hazard) => ({
+            ...hazard
+        }));
+
+        pendulum.angle = -0.25;
+        pendulum.velocity = 0;
+
+        updatePendulumPosition();
+
+        score = 0;
+        rescues = 0;
+        diamondsCollected = 0;
+
+        elapsedTime = 0;
+        levelStartTime = performance.now();
+
+        rescueCooldown = 0;
+        collisionFlash = 0;
+        celebrationTimer = 0;
+
+        particles.length = 0;
+        floatingTexts.length = 0;
+
+        updateHUD();
+
+        if (UI.hudLevel) {
+            UI.hudLevel.textContent =
+                "LEVEL " + currentLevel;
+        }
+
+        if (UI.hintText) {
+            UI.hintText.textContent =
+                currentLevel === 1
+                    ? "Swing the platform and align it with a rescue target. Press SPACE to rescue."
+                    : "Watch the moving hazards. Avoid collisions and complete all rescues.";
+        }
+    }
+
+    /* =========================================
+       START GAME
+    ========================================= */
+
+    function startGame(levelNumber) {
+        if (levelNumber === 2 && !unlockedLevel2) {
+            return;
+        }
+
+        initializeAudio();
+
+        loadLevel(levelNumber);
+
+        state = "playing";
+
+        showOnly(UI.gameHud);
+
+        previousTime = performance.now();
+        accumulator = 0;
+
+        if (UI.gameHud) {
+            UI.gameHud.classList.remove("hidden");
+        }
+
+        playSound("button");
+    }
+
+    /* =========================================
+       RESCUE SYSTEM
+    ========================================= */
+
+    function attemptRescue() {
+        if (state !== "playing") return;
+        if (rescueCooldown > 0) return;
+
+        rescueCooldown = 0.45;
+
+        let nearest = null;
+        let nearestDistance = Infinity;
+
+        for (const target of targets) {
+            if (target.rescued) continue;
+
+            const dx = pendulum.x - target.x;
+            const dy = pendulum.y - target.y;
+
+            const distance = Math.hypot(dx, dy);
+
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = target;
+            }
+        }
+
+        // A rescue is only successful when the swinging
+        // platform is accurately positioned near the target.
+        if (nearest && nearestDistance < 75) {
+            nearest.rescued = true;
+
+            rescues++;
+
+            score += Math.max(
+                100,
+                Math.round(300 - nearestDistance)
+            );
+
+            createParticles(
+                nearest.x,
+                nearest.y,
+                35,
+                COLORS.green,
+                220
+            );
+
+            addFloatingText(
+                nearest.x,
+                nearest.y - 40,
+                "RESCUED!",
+                COLORS.green
+            );
+
+            playSound("rescue");
+
+            if (rescues === targets.length) {
+                completeLevel();
+            }
+        } else {
+            addFloatingText(
+                pendulum.x,
+                pendulum.y - 40,
+                "ALIGN PLATFORM!",
+                COLORS.gold
+            );
+
+            playSound("button");
+        }
+
+        updateHUD();
+    }
+
+    /* =========================================
+       DIAMOND COLLECTION
+    ========================================= */
+
+    function checkDiamondCollection() {
+        for (const diamond of diamonds) {
+            if (diamond.collected) continue;
+
+            const distance = Math.hypot(
+                pendulum.x - diamond.x,
+                pendulum.y - diamond.y
+            );
+
+            if (distance < 35) {
+                diamond.collected = true;
+
+                diamondsCollected++;
+                score += 100;
+
+                createParticles(
+                    diamond.x,
+                    diamond.y,
+                    25,
+                    COLORS.cyan,
+                    180
+                );
+
+                addFloatingText(
+                    diamond.x,
+                    diamond.y - 25,
+                    "+100",
+                    COLORS.cyan
+                );
+
+                playSound("diamond");
+
+                updateHUD();
+            }
+        }
+    }
+
+    /* =========================================
+       HAZARD COLLISIONS
+    ========================================= */
+
+    function checkHazardCollisions() {
+        if (currentLevel !== 2) return;
+
+        for (const hazard of hazards) {
+            const distance = Math.hypot(
+                pendulum.x - hazard.x,
+                pendulum.y - hazard.y
+            );
+
+            if (distance < hazard.radius + 24) {
+                // Collision feedback without teleporting
+                // or independently moving the platform.
+                pendulum.velocity *= -0.65;
+
+                pendulum.velocity +=
+                    pendulum.angle >= 0 ? -0.15 : 0.15;
+
+                collisionFlash = 0.3;
+
+                createParticles(
+                    pendulum.x,
+                    pendulum.y,
+                    14,
+                    COLORS.red,
+                    120
+                );
+
+                playSound("collision");
+
+                hazard.phase += 0.7;
+
+                break;
+            }
+        }
+    }
+
+    /* =========================================
+       LEVEL COMPLETION
+    ========================================= */
+
+    function calculateStars() {
+        const time = elapsedTime;
+
+        if (rescues < targets.length) return 0;
+
+        if (time < 55 && diamondsCollected >= 2) return 3;
+        if (time < 90 || diamondsCollected >= 2) return 2;
+
+        return 1;
+    }
+
+    function completeLevel() {
+        if (state !== "playing") return;
+
+        state = "result";
+
+        const starsEarned = calculateStars();
+
+        const completionBonus = starsEarned * 150;
+
+        score += completionBonus;
+
+        totalCampaignScore += score;
+
+        createParticles(
+            500,
+            300,
+            100,
+            COLORS.gold,
+            260
+        );
+
+        celebrationTimer = 2;
+
+        playSound("victory");
+
+        if (currentLevel === 1) {
+            unlockedLevel2 = true;
+            updateLevelUnlock();
+        }
+
+        showResult(true, starsEarned);
+    }
+
+    /* =========================================
+       FAILURE SYSTEM
+    ========================================= */
+
+    function failLevel(message = "Keep practicing. You can try again!") {
+        if (state !== "playing") return;
+
+        state = "result";
+
+        playSound("collision");
+
+        showResult(false, 0, message);
+    }
+
+    /* =========================================
+       RESULT SCREEN
+    ========================================= */
+
+    function showResult(victory, starsEarned, message = "") {
+        if (!UI.resultPanel) return;
+
+        showOnly(UI.resultPanel);
+
+        if (UI.resultEyebrow) {
+            UI.resultEyebrow.textContent =
+                victory ? "MISSION COMPLETED" : "MISSION FAILED";
+        }
+
+        if (UI.resultTitle) {
+            UI.resultTitle.textContent =
+                victory ? "RESCUE SUCCESS!" : "TRY AGAIN!";
+        }
+
+        if (UI.resultMessage) {
+            UI.resultMessage.textContent =
+                message ||
+                (victory
+                    ? currentLevel === 1
+                        ? "Excellent work! The first rescue is complete. The Hazard Rescue is now unlocked."
+                        : "Amazing work! You have completed both rescue missions."
+                    : "Your rescue mission isn't complete yet. Adjust your swing and try again.");
+        }
+
+        if (UI.resultScore) {
+            UI.resultScore.textContent = score;
+        }
+
+        if (UI.resultTime) {
+            UI.resultTime.textContent =
+                formatTime(elapsedTime);
+        }
+
+        if (UI.resultStars) {
+            UI.resultStars.textContent =
+                "★".repeat(starsEarned) +
+                "☆".repeat(3 - starsEarned);
+        }
+
+        if (UI.resultDiamonds) {
+            UI.resultDiamonds.textContent =
+                diamondsCollected;
+        }
+
+        if (UI.resultActions) {
+            UI.resultActions.innerHTML = "";
+
+            if (victory && currentLevel === 1) {
+                createActionButton(
+                    "CONTINUE TO LEVEL 2",
+                    () => startGame(2),
+                    true
+                );
+            } else {
+                createActionButton(
+                    victory ? "PLAY AGAIN" : "RESTART",
+                    () => startGame(currentLevel),
+                    true
+                );
+            }
+
+            if (victory && currentLevel === 2) {
+                createActionButton(
+                    "REPLAY LEVEL 1",
+                    () => startGame(1)
+                );
+            }
+
+            createActionButton(
+                "MAIN MENU",
+                returnToMenu
+            );
+        }
+    }
+
+    function createActionButton(label, callback, primary = false) {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.textContent = label;
+
+        if (primary) {
+            button.style.background = "linear-gradient(100deg,#ffd166,#ffad5c)";
+            button.style.color = "#18213a";
+        }
+
+        button.addEventListener("click", () => {
+            initializeAudio();
+            playSound("button");
+            callback();
+        });
+
+        UI.resultActions.appendChild(button);
+    }
+
+    /* =========================================
+       PAUSE AND RESUME
+    ========================================= */
+
+    function pauseGame() {
+        if (state !== "playing") return;
+
+        state = "paused";
+
+        showOnly(UI.pausePanel);
+    }
+
+    function resumeGame() {
+        if (state !== "paused") return;
+
+        initializeAudio();
+
+        state = "playing";
+
+        previousTime = performance.now();
+        accumulator = 0;
+
+        showOnly(UI.gameHud);
+    }
+
+    /* =========================================
+       RESTART
+    ========================================= */
+
+    function restartGame() {
+        startGame(currentLevel);
+    }
+
+    /* =========================================
+       MAIN MENU
+    ========================================= */
+
+    function returnToMenu() {
+        state = "menu";
+
+        input.left = false;
+        input.right = false;
+
+        showOnly(UI.mainMenu);
+
+        if (UI.gameHud) {
+            UI.gameHud.classList.add("hidden");
+        }
+
+        updateLevelUnlock();
+    }
+
+    /* =========================================
+       SCREEN MANAGEMENT
+    ========================================= */
+
+    const screens = [
+        UI.mainMenu,
+        UI.levelMenu,
+        UI.howPanel,
+        UI.settingsPanel,
+        UI.creditsPanel,
+        UI.gameHud,
+        UI.pausePanel,
+        UI.resultPanel
+    ];
+
+    function showOnly(element) {
+        for (const screen of screens) {
+            if (!screen) continue;
+
+            if (screen === element) {
+                screen.classList.add("active");
+            } else {
+                screen.classList.remove("active");
+            }
+        }
+    }
+
+    /* =========================================
+       LEVEL UNLOCK
+    ========================================= */
+
+    function updateLevelUnlock() {
+        if (!UI.level2Choice) return;
+
+        UI.level2Choice.disabled = !unlockedLevel2;
+
+        UI.level2Choice.classList.toggle(
+            "locked",
+            !unlockedLevel2
+        );
+
+        UI.level2Choice.setAttribute(
+            "aria-disabled",
+            String(!unlockedLevel2)
+        );
+    }
+
+    /* =========================================
+       HUD
+    ========================================= */
+
+    function updateHUD() {
+        if (UI.hudScore) {
+            UI.hudScore.textContent = score;
+        }
+
+        if (UI.hudRescues) {
+            UI.hudRescues.textContent =
+                rescues + "/" + targets.length;
+        }
+
+        if (UI.hudDiamonds) {
+            UI.hudDiamonds.textContent =
+                diamondsCollected;
+        }
+
+        if (UI.hudTime) {
+            UI.hudTime.textContent =
+                formatTime(elapsedTime);
+        }
+    }
+
+    function formatTime(seconds) {
+        const total = Math.floor(seconds);
+
+        const minutes = Math.floor(total / 60);
+        const remainingSeconds = total % 60;
+
+        return (
+            String(minutes).padStart(2, "0") +
+            ":" +
+            String(remainingSeconds).padStart(2, "0")
+        );
+    }
+
+    /* =========================================
+       KEYBOARD CONTROLS
+    ========================================= */
+
+    window.addEventListener("keydown", (event) => {
+        const key = event.key.toLowerCase();
+
+        if (
+            key === "arrowleft" ||
+            key === "arrowright" ||
+            key === " "
+        ) {
+            event.preventDefault();
+        }
+
+        if (key === "arrowleft" || key === "a") {
+            input.left = true;
+        }
+
+        if (key === "arrowright" || key === "d") {
+            input.right = true;
+        }
+
+        if (key === " " && !event.repeat) {
+            attemptRescue();
+        }
+
+        if (key === "p" && !event.repeat) {
+            if (state === "playing") {
+                pauseGame();
+            } else if (state === "paused") {
+                resumeGame();
+            }
+        }
+
+        if (key === "r" && !event.repeat) {
+            if (state === "playing" || state === "paused") {
+                restartGame();
+            }
+        }
+
+        if (key === "escape" && state === "paused") {
+            resumeGame();
+        }
+    });
+
+    window.addEventListener("keyup", (event) => {
+        const key = event.key.toLowerCase();
+
+        if (key === "arrowleft" || key === "a") {
+            input.left = false;
+        }
+
+        if (key === "arrowright" || key === "d") {
+            input.right = false;
+        }
+    });
+
+    window.addEventListener("blur", () => {
+        input.left = false;
+        input.right = false;
+
+        if (state === "playing") {
+            pauseGame();
+        }
+    });
+
+    /* =========================================
+       MOBILE TOUCH CONTROLS
+    ========================================= */
+
+    function bindHoldButton(button, direction) {
+        if (!button) return;
+
+        button.addEventListener("pointerdown", (event) => {
+            event.preventDefault();
+
+            initializeAudio();
+
+            input[direction] = true;
+
+            try {
+                button.setPointerCapture(event.pointerId);
+            } catch (_) {}
+        });
+
+        const release = (event) => {
+            if (event) event.preventDefault();
+
+            input[direction] = false;
+        };
+
+        button.addEventListener("pointerup", release);
+        button.addEventListener("pointercancel", release);
+        button.addEventListener("lostpointercapture", release);
+    }
+
+    bindHoldButton(UI.touchLeft, "left");
+    bindHoldButton(UI.touchRight, "right");
+
+    if (UI.touchRescue) {
+        UI.touchRescue.addEventListener("pointerdown", (event) => {
+            event.preventDefault();
+
+            initializeAudio();
+            attemptRescue();
+        });
+    }
+
+    /* =========================================
+       BUTTON EVENT CONNECTIONS
+    ========================================= */
+
+    function bindButton(element, callback) {
+        if (!element) return;
+
+        element.addEventListener("click", () => {
+            initializeAudio();
+            playSound("button");
+
+            callback();
+        });
+    }
+
+    bindButton(UI.playBtn, () => startGame(1));
+
+    bindButton(UI.levelsBtn, () => {
+        showOnly(UI.levelMenu);
+        updateLevelUnlock();
+    });
+
+    bindButton(UI.howBtn, () => showOnly(UI.howPanel));
+
+    bindButton(UI.settingsBtn, () => showOnly(UI.settingsPanel));
+
+    bindButton(UI.creditsBtn, () => showOnly(UI.creditsPanel));
+
+    bindButton(UI.resumeBtn, resumeGame);
+
+    bindButton(UI.pauseBtn, pauseGame);
+
+    bindButton(UI.restartBtn, restartGame);
+
+    bindButton(UI.pauseRestartBtn, restartGame);
+
+    bindButton(UI.menuBtn, returnToMenu);
+
+    document.querySelectorAll("[data-level]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const level = Number(button.dataset.level);
+
+            if (level === 1 || (level === 2 && unlockedLevel2)) {
+                initializeAudio();
+                startGame(level);
+            }
+        });
+    });
+
+    document.querySelectorAll(".back-btn").forEach((button) => {
+        button.addEventListener("click", () => {
+            initializeAudio();
+            playSound("button");
+            showOnly(UI.mainMenu);
+        });
+    });
+
+    /* =========================================
+       SETTINGS EVENT CONNECTIONS
+    ========================================= */
+
+    if (UI.musicToggle) {
+        UI.musicToggle.addEventListener(
+            "change",
+            updateAudioSettings
+        );
+    }
+
+    if (UI.sfxToggle) {
+        UI.sfxToggle.addEventListener(
+            "change",
+            updateAudioSettings
+        );
+    }
+
+    if (UI.volumeSlider) {
+        UI.volumeSlider.addEventListener(
+            "input",
+            updateAudioSettings
+        );
+    }
+
+    updateAudioSettings();
+
+    /* =========================================
+       GAME UPDATE
+    ========================================= */
+
+    function updateGame(dt) {
+        if (state !== "playing") return;
+
+        elapsedTime += dt;
+
+        rescueCooldown = Math.max(0, rescueCooldown - dt);
+
+        collisionFlash = Math.max(
+            0,
+            collisionFlash - dt
+        );
+
+        updatePhysics(dt);
+
+        updateHazards(elapsedTime);
+
+        checkDiamondCollection();
+
+        checkHazardCollisions();
+
+        updateParticles(dt);
+
+        if (celebrationTimer > 0) {
+            celebrationTimer -= dt;
+        }
+
+        updateHUD();
+
+        if (elapsedTime > 180) {
+            failLevel("Time is up! Restart and complete your rescues.");
+        }
+    }
+
+    /* =========================================
+       MENU BACKGROUND ANIMATION
+    ========================================= */
+
+    function updateMenuPendulum(time) {
+        if (state !== "menu") return;
+
+        pendulum.angle =
+            Math.sin(time * 0.0008) * 0.55;
+
+        updatePendulumPosition();
+    }
+
+    /* =========================================
+       DRAW GAME
+    ========================================= */
+
+    function drawGame(time) {
+        beginWorldDrawing();
+
+        drawBackground(time);
+
+        if (state === "menu" || state === "paused" || state === "result") {
+            drawPendulum();
+        } else {
+            drawTargets();
+            drawDiamonds(time);
+            drawHazards();
+            drawPendulum();
+        }
+
+        drawParticles();
+
+        if (collisionFlash > 0 && state === "playing") {
+            ctx.fillStyle =
+                `rgba(255,70,90,${collisionFlash * 0.16})`;
+
+            ctx.fillRect(
+                0,
+                0,
+                WORLD.width,
+                WORLD.height
+            );
+        }
+
+        if (state === "playing" && celebrationTimer > 0) {
+            ctx.fillStyle =
+                `rgba(255,209,102,${celebrationTimer * 0.06})`;
+
+            ctx.fillRect(
+                0,
+                0,
+                WORLD.width,
+                WORLD.height
+            );
+        }
+    }
+
+    /* =========================================
+       MAIN ANIMATION LOOP
+    ========================================= */
+
+    function gameLoop(timestamp) {
+        if (!previousTime) {
+            previousTime = timestamp;
+        }
+
+        let frameTime =
+            (timestamp - previousTime) / 1000;
+
+        previousTime = timestamp;
+
+        frameTime = Math.min(frameTime, 0.05);
+
+        if (state === "playing") {
+            accumulator += frameTime;
+
+            while (accumulator >= FIXED_STEP) {
+                updateGame(FIXED_STEP);
+                accumulator -= FIXED_STEP;
+            }
+        } else {
+            updateMenuPendulum(timestamp);
+
+            if (state === "result" || state === "menu") {
+                updateParticles(frameTime);
+            }
+        }
+
+        drawGame(timestamp);
+
+        animationFrame = requestAnimationFrame(gameLoop);
+    }
+
+    /* =========================================
+       INITIALIZATION
+    ========================================= */
+
+    function initializeGame() {
+        resizeCanvas();
+
+        updateLevelUnlock();
+
+        updateAudioSettings();
+
+        showOnly(UI.mainMenu);
+
+        if (UI.gameHud) {
+            UI.gameHud.classList.add("hidden");
+        }
+
+        if (UI.hudLevel) {
+            UI.hudLevel.textContent = "LEVEL 1";
+        }
+
+        if (UI.hintText) {
+            UI.hintText.textContent =
+                "Welcome to Pendulum Rescue!";
+        }
+
+        previousTime = performance.now();
+
+        if (animationFrame === null) {
+            animationFrame = requestAnimationFrame(gameLoop);
+        }
+
+        console.log(
+            "PENDULUM RESCUE initialized successfully."
+        );
+
+        console.log(
+            "Available playable levels: 2"
+        );
+    }
+
+    initializeGame();
 
 })();
-
-"use strict";
-
-// ============================================
-// G0425 - PENDULUM RESCUE
-// Level 1: The First Rescue
-// Level 2: The Hazard Rescue
-// ============================================
-
-const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
-
-const scoreDisplay = document.getElementById("score");
-const rescuesDisplay = document.getElementById("rescues");
-const diamondsDisplay = document.getElementById("diamonds");
-const livesDisplay = document.getElementById("lives");
-const instruction = document.getElementById("instruction");
-const progressFill = document.getElementById("progressFill");
-const stageProgress = document.getElementById("stageProgress");
-const levelName = document.getElementById("levelName");
-const stageName = document.getElementById("stageName");
-const overlay = document.getElementById("overlay");
-const overlayTitle = document.getElementById("overlayTitle");
-const overlayText = document.getElementById("overlayText");
-const startButton = document.getElementById("startButton");
-const toast = document.getElementById("toast");
-
-// ============================================
-// GAME CONSTANTS
-// ============================================
-
-const WIDTH = canvas.width;
-const HEIGHT = canvas.height;
-
-const pivot = { x: 550, y: 85 };
-
-const pendulum = {
-  length: 235,
-  angle: 0.28,
-  velocity: 0,
-  acceleration: 0,
-  gravity: 0.0019,
-  damping: 0.997,
-  controlForce: 0.000055,
-  platformWidth: 105,
-  platformHeight: 19
-};
-
-let score = 0;
-let rescueCount = 0;
-let diamondCount = 0;
-let lives = 3;
-
-let currentLevel = 1;
-let currentStage = 0;
-
-let started = false;
-let paused = false;
-let gameOver = false;
-let levelComplete = false;
-
-let leftPressed = false;
-let rightPressed = false;
-
-let frame = 0;
-let toastTimer = null;
-let tutorialStep = 0;
-let invulnerableTimer = 0;
-let rescueCooldown = 0;
-
-let particles = [];
-let diamonds = [];
-let hazards = [];
-
-// ============================================
-// LEVEL CONFIGURATION
-// ============================================
-
-// Targets are angles along the pendulum arc.
-// Negative = left side, positive = right side.
-
-const levelOneStages = [
-  {
-    name: "Practice Swing",
-    targetAngle: 0.68,
-    tolerance: 0.23,
-    maxSpeed: 0.055,
-    diamonds: [-0.12, 0.37],
-    guide: "Practice first! Use A / Left Arrow and D / Right Arrow to swing."
-  },
-  {
-    name: "The First Rescue",
-    targetAngle: -0.88,
-    tolerance: 0.19,
-    maxSpeed: 0.047,
-    diamonds: [-0.43, 0.18],
-    guide: "Your first rescue destination is on the LEFT. Position your platform and press Space."
-  },
-  {
-    name: "The Final Rescue",
-    targetAngle: 1.02,
-    tolerance: 0.17,
-    maxSpeed: 0.043,
-    diamonds: [0.45, 0.78],
-    guide: "The final beginner rescue is on the RIGHT. Control your swing carefully!"
-  }
-];
-
-const levelTwoStages = [
-  {
-    name: "Moving Hazard",
-    targetAngle: -0.95,
-    tolerance: 0.15,
-    maxSpeed: 0.039,
-    diamonds: [-0.35, 0.25],
-    guide: "Watch the moving hazard. Wait for a safe opening before attempting the rescue."
-  },
-  {
-    name: "Competing Hazards",
-    targetAngle: 0.93,
-    tolerance: 0.14,
-    maxSpeed: 0.036,
-    diamonds: [0.35, -0.52],
-    guide: "Two hazards are moving through the arena. Time your swing and find a safe path."
-  },
-  {
-    name: "The Final Challenge",
-    targetAngle: -1.12,
-    tolerance: 0.12,
-    maxSpeed: 0.032,
-    diamonds: [-0.7, 0.58],
-    guide: "Final challenge! Watch both hazards and reach the destination accurately."
-  }
-];
-
-function getStages() {
-  return currentLevel === 1 ? levelOneStages : levelTwoStages;
-}
-
-function getStage() {
-  return getStages()[currentStage];
-}
-
-// ============================================
-// PENDULUM POSITION
-// ============================================
-
-function getPlatformPosition() {
-  return {
-    x: pivot.x + Math.sin(pendulum.angle) * pendulum.length,
-    y: pivot.y + Math.cos(pendulum.angle) * pendulum.length
-  };
-}
-
-// ============================================
-// INITIALIZE STAGE
-// ============================================
-
-function initializeStage() {
-  const stage = getStage();
-
-  pendulum.angle = 0.28;
-  pendulum.velocity = 0;
-  pendulum.acceleration = 0;
-
-  rescueCooldown = 0;
-  invulnerableTimer = 0;
-
-  diamonds = stage.diamonds.map((angle, index) => ({
-    angle,
-    collected: false,
-    phase: index * 2.5,
-    radius: 12
-  }));
-
-  createHazards();
-
-  instruction.textContent = stage.guide;
-  updateInterface();
-}
-
-// ============================================
-// HAZARDS
-// ============================================
-
-function createHazards() {
-  hazards = [];
-
-  if (currentLevel === 1) return;
-
-  if (currentStage === 0) {
-    hazards.push({
-      x: 550,
-      y: 340,
-      baseX: 550,
-      baseY: 340,
-      rangeX: 170,
-      rangeY: 0,
-      speed: 0.018,
-      phase: 0,
-      radius: 23
-    });
-  }
-
-  if (currentStage === 1) {
-    hazards.push({
-      x: 420,
-      y: 330,
-      baseX: 420,
-      baseY: 330,
-      rangeX: 125,
-      rangeY: 0,
-      speed: 0.023,
-      phase: 0,
-      radius: 22
-    });
-
-    hazards.push({
-      x: 700,
-      y: 390,
-      baseX: 700,
-      baseY: 390,
-      rangeX: 0,
-      rangeY: 85,
-      speed: 0.021,
-      phase: 2.2,
-      radius: 25
-    });
-  }
-
-  if (currentStage === 2) {
-    hazards.push({
-      x: 420,
-      y: 335,
-      baseX: 420,
-      baseY: 335,
-      rangeX: 135,
-      rangeY: 0,
-      speed: 0.025,
-      phase: 1,
-      radius: 23
-    });
-
-    hazards.push({
-      x: 710,
-      y: 340,
-      baseX: 710,
-      baseY: 340,
-      rangeX: 0,
-      rangeY: 95,
-      speed: 0.025,
-      phase: 3,
-      radius: 24
-    });
-  }
-}
-
-function updateHazards() {
-  hazards.forEach(hazard => {
-    hazard.x = hazard.baseX +
-      Math.sin(frame * hazard.speed + hazard.phase) * hazard.rangeX;
-
-    hazard.y = hazard.baseY +
-      Math.sin(frame * hazard.speed + hazard.phase) * hazard.rangeY;
-  });
-}
-
-// ============================================
-// PHYSICS
-// ============================================
-
-function updatePhysics() {
-  let control = 0;
-
-  if (leftPressed) control -= 1;
-  if (rightPressed) control += 1;
-
-  pendulum.acceleration =
-    -pendulum.gravity * Math.sin(pendulum.angle) +
-    control * pendulum.controlForce;
-
-  pendulum.velocity += pendulum.acceleration;
-  pendulum.velocity *= pendulum.damping;
-  pendulum.angle += pendulum.velocity;
-
-  // Keep the pendulum within reasonable swing limits.
-  pendulum.angle = Math.max(
-    -1.35,
-    Math.min(1.35, pendulum.angle)
-  );
-
-  if (Math.abs(pendulum.angle) >= 1.35) {
-    pendulum.velocity *= -0.35;
-  }
-
-  if (rescueCooldown > 0) rescueCooldown--;
-  if (invulnerableTimer > 0) invulnerableTimer--;
-
-  updateHazards();
-  checkDiamondCollection();
-  checkHazardCollisions();
-}
-
-// ============================================
-// DIAMOND COLLECTION
-// ============================================
-
-function checkDiamondCollection() {
-  const position = getPlatformPosition();
-
-  diamonds.forEach(diamond => {
-    if (diamond.collected) return;
-
-    const diamondX =
-      pivot.x + Math.sin(diamond.angle) * pendulum.length;
-
-    const diamondY =
-      pivot.y + Math.cos(diamond.angle) * pendulum.length;
-
-    const distance = Math.hypot(
-      position.x - diamondX,
-      position.y - diamondY
-    );
-
-    if (distance < 27) {
-      diamond.collected = true;
-      diamondCount++;
-      score += 50;
-
-      createParticles(diamondX, diamondY, "#70f4ff", 16);
-      showToast("+50 BONUS! DIAMOND COLLECTED");
-      updateInterface();
-    }
-  });
-}
-
-// ============================================
-// HAZARD COLLISION DETECTION
-// ============================================
-
-function checkHazardCollisions() {
-  if (currentLevel !== 2) return;
-  if (invulnerableTimer > 0) return;
-
-  const position = getPlatformPosition();
-
-  for (const hazard of hazards) {
-    const distance = Math.hypot(
-      position.x - hazard.x,
-      position.y - hazard.y
-    );
-
-    const platformRadius = 34;
-
-    if (distance < hazard.radius + platformRadius) {
-      handleHazardCollision();
-      break;
-    }
-  }
-}
-
-function handleHazardCollision() {
-  lives--;
-  invulnerableTimer = 100;
-
-  // Fair penalty: reset position, but retain the stage.
-  pendulum.angle = 0.28;
-  pendulum.velocity = 0;
-
-  leftPressed = false;
-  rightPressed = false;
-
-  score = Math.max(0, score - 25);
-
-  createParticles(
-    getPlatformPosition().x,
-    getPlatformPosition().y,
-    "#ff7777",
-    18
-  );
-
-  showToast("HAZARD HIT! -25 POINTS");
-
-  updateInterface();
-
-  if (lives <= 0) {
-    finishGameOver();
-  }
-}
-
-// ============================================
-// RESCUE SYSTEM
-// ============================================
-
-function attemptRescue() {
-  if (!started || paused || gameOver || levelComplete) return;
-  if (rescueCooldown > 0) return;
-
-  rescueCooldown = 35;
-
-  const stage = getStage();
-  const difference = Math.abs(
-    pendulum.angle - stage.targetAngle
-  );
-
-  const speed = Math.abs(pendulum.velocity);
-
-  if (difference <= stage.tolerance && speed <= stage.maxSpeed) {
-    completeRescue();
-  } else if (difference <= stage.tolerance) {
-    showToast("GOOD POSITION! SLOW DOWN TO RESCUE");
-    instruction.textContent =
-      "Your platform is near the destination. Let the swing slow down, then try again.";
-  } else {
-    showToast("NOT ALIGNED! ADJUST YOUR SWING");
-    instruction.textContent =
-      "Move closer to the glowing rescue destination before pressing Space.";
-  }
-}
-
-function completeRescue() {
-  score += 100;
-  rescueCount++;
-
-  const position = getPlatformPosition();
-
-  createParticles(position.x, position.y, "#ffe58a", 35);
-  createParticles(position.x, position.y, "#75e8d5", 20);
-
-  showToast("RESCUE SUCCESSFUL! +100 POINTS");
-
-  updateInterface();
-
-  started = false;
-  leftPressed = false;
-  rightPressed = false;
-
-  if (currentStage < getStages().length - 1) {
-    currentStage++;
-
-    overlayTitle.textContent = "Rescue Successful!";
-    overlayText.textContent =
-      "Wonderful work! Your next rescue destination is ready. Continue your mission.";
-    startButton.textContent = "Next Rescue";
-    overlay.classList.remove("hidden");
-
-    instruction.textContent =
-      "Rescue completed! Continue to unlock the next destination.";
-  } else {
-    completeLevel();
-  }
-}
-
-// ============================================
-// LEVEL COMPLETION
-// ============================================
-
-function completeLevel() {
-  levelComplete = true;
-  started = false;
-
-  if (currentLevel === 1) {
-    overlayTitle.textContent = "LEVEL 1 COMPLETE!";
-    overlayText.textContent =
-      "You completed The First Rescue! You are ready for the Hazard Rescue.";
-    startButton.textContent = "Start Level 2";
-    overlay.classList.remove("hidden");
-
-    instruction.textContent =
-      "All beginner rescue stages completed. Level 2 is unlocked!";
-  } else {
-    overlayTitle.textContent = "MISSION ACCOMPLISHED!";
-    overlayText.textContent =
-      "You completed both rescue levels! Excellent pendulum control.";
-    startButton.textContent = "Play Again";
-    overlay.classList.remove("hidden");
-
-    instruction.textContent =
-      "Both levels completed. You are a Pendulum Rescue champion!";
-  }
-}
-
-// ============================================
-// LEVEL SELECTION
-// ============================================
-
-function loadLevel(level) {
-  currentLevel = level;
-  currentStage = 0;
-
-  started = false;
-  paused = false;
-  gameOver = false;
-  levelComplete = false;
-
-  leftPressed = false;
-  rightPressed = false;
-
-  lives = 3;
-  rescueCount = 0;
-
-  overlay.classList.add("hidden");
-
-  initializeStage();
-
-  overlayTitle.textContent =
-    level === 1 ? "The First Rescue" : "The Hazard Rescue";
-
-  overlayText.textContent =
-    level === 1
-      ? "Learn the pendulum controls and complete three beginner-friendly rescues."
-      : "Watch the moving hazards, collect diamonds and complete three challenging rescues.";
-
-  startButton.textContent = "Start Game";
-  overlay.classList.remove("hidden");
-
-  updateInterface();
-}
-
-function updateInterface() {
-  scoreDisplay.textContent = score;
-  rescuesDisplay.textContent =
-    rescueCount + " / " + getStages().length;
-  diamondsDisplay.textContent = diamondCount;
-  livesDisplay.textContent = lives;
-
-  levelName.textContent = "LEVEL " + currentLevel;
-  stageName.textContent =
-    currentLevel === 1 ? "THE FIRST RESCUE" : "THE HAZARD RESCUE";
-
-  stageProgress.textContent =
-    "Stage " + (currentStage + 1) + " of " + getStages().length;
-
-  progressFill.style.width =
-    (currentStage / getStages().length * 100) + "%";
-
-  document.getElementById("levelOneButton")
-    .classList.toggle("active", currentLevel === 1);
-
-  document.getElementById("levelTwoButton")
-    .classList.toggle("active", currentLevel === 2);
-}
-
-// ============================================
-// START / PAUSE / RESTART
-// ============================================
-
-function startGame() {
-  if (gameOver) {
-    restartGame();
-    return;
-  }
-
-  if (levelComplete) {
-    if (currentLevel === 1) {
-      score = 0;
-      diamondCount = 0;
-      loadLevel(2);
-    } else {
-      score = 0;
-      diamondCount = 0;
-      loadLevel(1);
-    }
-    return;
-  }
-
-  if (currentStage > 0) {
-    initializeStage();
-  }
-
-  started = true;
-  paused = false;
-
-  overlay.classList.add("hidden");
-
-  if (currentLevel === 1 && currentStage === 0) {
-    instruction.textContent =
-      "Practice your swinging! Move left and right. Try reaching the glowing practice destination.";
-  } else {
-    instruction.textContent = getStage().guide;
-  }
-
-  updateInterface();
-}
-
-function pauseGame() {
-  if (!started || gameOver || levelComplete) return;
-
-  paused = !paused;
-
-  if (paused) {
-    overlayTitle.textContent = "Game Paused";
-    overlayText.textContent =
-      "Take a moment. Your pendulum is safely paused.";
-    startButton.textContent = "Resume Game";
-    overlay.classList.remove("hidden");
-    document.getElementById("pauseButton").textContent = "Resume";
-  } else {
-    overlay.classList.add("hidden");
-    document.getElementById("pauseButton").textContent = "Pause";
-  }
-}
-
-function restartGame() {
-  score = 0;
-  rescueCount = 0;
-  diamondCount = 0;
-  lives = 3;
-
-  currentStage = 0;
-
-  started = false;
-  paused = false;
-  gameOver = false;
-  levelComplete = false;
-
-  leftPressed = false;
-  rightPressed = false;
-
-  initializeStage();
-
-  overlayTitle.textContent = "Pendulum Rescue";
-  overlayText.textContent =
-    "Your mission begins again. Swing carefully and complete your rescues.";
-  startButton.textContent = "Start Game";
-  overlay.classList.remove("hidden");
-
-  document.getElementById("pauseButton").textContent = "Pause";
-
-  updateInterface();
-}
-
-function finishGameOver() {
-  started = false;
-  paused = false;
-  gameOver = true;
-
-  leftPressed = false;
-  rightPressed = false;
-
-  overlayTitle.textContent = "MISSION FAILED";
-  overlayText.textContent =
-    "You ran out of lives. Try again and watch the hazard movement carefully.";
-  startButton.textContent = "Retry Mission";
-  overlay.classList.remove("hidden");
-
-  instruction.textContent =
-    "Mission ended. Press Retry Mission to try again.";
-}
-
-// ============================================
-// PARTICLE CELEBRATIONS
-// ============================================
-
-function createParticles(x, y, color, amount) {
-  for (let i = 0; i < amount; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 1 + Math.random() * 4;
-
-    particles.push({
-      x,
-      y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      life: 35 + Math.random() * 20,
-      color,
-      size: 2 + Math.random() * 4
-    });
-  }
-}
-
-function updateParticles() {
-  particles.forEach(particle => {
-    particle.x += particle.vx;
-    particle.y += particle.vy;
-    particle.vy += 0.07;
-    particle.life--;
-  });
-
-  particles = particles.filter(p => p.life > 0);
-}
-
-function drawParticles() {
-  particles.forEach(particle => {
-    ctx.globalAlpha = Math.max(0, particle.life / 55);
-    ctx.fillStyle = particle.color;
-    ctx.beginPath();
-    ctx.arc(
-      particle.x,
-      particle.y,
-      particle.size,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-  });
-
-  ctx.globalAlpha = 1;
-}
-
-// ============================================
-// BACKGROUND
-// ============================================
-
-function drawBackground() {
-  const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-
-  if (currentLevel === 1) {
-    gradient.addColorStop(0, "#b8e9ef");
-    gradient.addColorStop(1, "#e4f5d8");
-  } else {
-    gradient.addColorStop(0, "#263c58");
-    gradient.addColorStop(1, "#111e32");
-  }
-
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  if (currentLevel === 1) {
-    drawLevelOneBackground();
-  } else {
-    drawLevelTwoBackground();
-  }
-
-  drawGround();
-}
-
-function drawLevelOneBackground() {
-  // Soft clouds
-  ctx.fillStyle = "rgba(255,255,255,0.65)";
-
-  drawCloud(170, 100);
-  drawCloud(870, 115);
-  drawCloud(370, 185);
-
-  // Hills
-  ctx.fillStyle = "#91d2ad";
-  ctx.beginPath();
-  ctx.moveTo(0, 475);
-  ctx.quadraticCurveTo(230, 350, 460, 475);
-  ctx.quadraticCurveTo(750, 355, 1100, 475);
-  ctx.lineTo(1100, 560);
-  ctx.lineTo(0, 560);
-  ctx.fill();
-}
-
-function drawLevelTwoBackground() {
-  // Industrial scenery
-  ctx.fillStyle = "#304660";
-
-  for (let x = 30; x < WIDTH; x += 150) {
-    ctx.fillRect(x, 160, 70, 280);
-
-    ctx.fillStyle = "#47627d";
-    ctx.fillRect(x + 12, 180, 45, 12);
-    ctx.fillRect(x + 12, 220, 45, 12);
-    ctx.fillStyle = "#304660";
-  }
-
-  ctx.fillStyle = "#e6a64d";
-  ctx.fillRect(0, 470, WIDTH, 6);
-
-  ctx.fillStyle = "#f3c16b";
-  for (let x = 0; x < WIDTH; x += 60) {
-    ctx.fillRect(x, 485, 28, 5);
-  }
-}
-
-function drawCloud(x, y) {
-  ctx.beginPath();
-  ctx.arc(x, y, 22, 0, Math.PI * 2);
-  ctx.arc(x + 25, y - 9, 27, 0, Math.PI * 2);
-  ctx.arc(x + 52, y, 20, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function drawGround() {
-  ctx.fillStyle =
-    currentLevel === 1 ? "#77b98e" : "#364a61";
-
-  ctx.fillRect(0, 505, WIDTH, 55);
-
-  ctx.fillStyle =
-    currentLevel === 1 ? "#a6d8a5" : "#71879c";
-
-  ctx.fillRect(0, 505, WIDTH, 5);
-}
-
-// ============================================
-// PENDULUM DRAWING
-// ============================================
-
-function drawPendulum() {
-  const position = getPlatformPosition();
-
-  // Support beam
-  ctx.fillStyle =
-    currentLevel === 1 ? "#5b7081" : "#8994a4";
-
-  ctx.fillRect(pivot.x - 95, 30, 190, 15);
-
-  // Support tower
-  ctx.fillStyle =
-    currentLevel === 1 ? "#71899b" : "#596c82";
-
-  ctx.fillRect(pivot.x - 12, 40, 24, 35);
-
-  // Rope
-  ctx.strokeStyle = "#344c5e";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(pivot.x, pivot.y);
-  ctx.lineTo(position.x, position.y);
-  ctx.stroke();
-
-  // Rope highlight
-  ctx.strokeStyle = "rgba(255,255,255,0.35)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(pivot.x - 1, pivot.y);
-  ctx.lineTo(position.x - 1, position.y);
-  ctx.stroke();
-
-  // Platform
-  ctx.save();
-  ctx.translate(position.x, position.y);
-  ctx.rotate(-pendulum.angle);
-
-  ctx.fillStyle = "#344b63";
-  ctx.fillRect(
-    -pendulum.platformWidth / 2,
-    -pendulum.platformHeight / 2,
-    pendulum.platformWidth,
-    pendulum.platformHeight
-  );
-
-  ctx.fillStyle = "#73dfca";
-  ctx.fillRect(
-    -pendulum.platformWidth / 2,
-    -pendulum.platformHeight / 2,
-    pendulum.platformWidth,
-    5
-  );
-
-  // Platform support blocks
-  ctx.fillStyle = "#f4d16e";
-  ctx.fillRect(-35, 5, 12, 9);
-  ctx.fillRect(23, 5, 12, 9);
-
-  ctx.restore();
-
-  // Pivot joint
-  ctx.fillStyle = "#f6d16c";
-  ctx.beginPath();
-  ctx.arc(pivot.x, pivot.y, 11, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = "#344b63";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  // Invulnerability indicator
-  if (invulnerableTimer > 0 && frame % 10 < 5) {
-    ctx.strokeStyle = "#ff7676";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(position.x, position.y, 47, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-}
-
-// ============================================
-// RESCUE DESTINATION
-// ============================================
-
-function drawTarget() {
-  const targetAngle = getStage().targetAngle;
-
-  const targetX =
-    pivot.x + Math.sin(targetAngle) * pendulum.length;
-
-  const targetY =
-    pivot.y + Math.cos(targetAngle) * pendulum.length;
-
-  const pulse = 1 + Math.sin(frame * 0.07) * 0.08;
-
-  ctx.save();
-  ctx.translate(targetX, targetY);
-  ctx.scale(pulse, pulse);
-
-  ctx.strokeStyle = "#f4a742";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(0, 0, 42, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = "rgba(255, 221, 135, 0.35)";
-  ctx.beginPath();
-  ctx.arc(0, 0, 32, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#f4a742";
-  ctx.fillRect(-30, 15, 60, 15);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 12px Arial";
-  ctx.textAlign = "center";
-  ctx.fillText("RESCUE", 0, -52);
-
-  ctx.restore();
-}
-
-// ============================================
-// DIAMOND DRAWING
-// ============================================
-
-function drawDiamonds() {
-  diamonds.forEach(diamond => {
-    if (diamond.collected) return;
-
-    const bob = Math.sin(frame * 0.06 + diamond.phase) * 6;
-    const rotation = frame * 0.035 + diamond.phase;
-
-    const x =
-      pivot.x + Math.sin(diamond.angle) * pendulum.length;
-
-    const y =
-      pivot.y + Math.cos(diamond.angle) * pendulum.length + bob;
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rotation);
-
-    ctx.shadowColor = "#5cf5ff";
-    ctx.shadowBlur = 16;
-
-    ctx.fillStyle = "#54e8f4";
-    ctx.beginPath();
-    ctx.moveTo(0, -diamond.radius);
-    ctx.lineTo(diamond.radius, 0);
-    ctx.lineTo(0, diamond.radius);
-    ctx.lineTo(-diamond.radius, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-
-    ctx.strokeStyle = "#e8ffff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(-3, -3, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-  });
-}
-
-// ============================================
-// HAZARD DRAWING
-// ============================================
-
-function drawHazards() {
-  hazards.forEach(hazard => {
-    ctx.save();
-
-    ctx.shadowColor = "#ff5c58";
-    ctx.shadowBlur = 15;
-
-    ctx.fillStyle = "#ef6262";
-    ctx.beginPath();
-    ctx.arc(
-      hazard.x,
-      hazard.y,
-      hazard.radius,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-
-    ctx.strokeStyle = "#ffd0b7";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(hazard.x - 7, hazard.y - 5, 4, 0, Math.PI * 2);
-    ctx.arc(hazard.x + 7, hazard.y - 5, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-  });
-}
-
-// ============================================
-// HUD INSIDE GAME
-// ============================================
-
-function drawGameLabels() {
-  ctx.fillStyle =
-    currentLevel === 1 ? "#29475b" : "#ffffff";
-
-  ctx.font = "bold 17px Arial";
-  ctx.textAlign = "left";
-
-  ctx.fillText(
-    currentLevel === 1
-      ? "THE FIRST RESCUE"
-      : "THE HAZARD RESCUE",
-    25,
-    35
-  );
-
-  ctx.font = "13px Arial";
-
-  ctx.fillText(
-    getStage().name,
-    25,
-    58
-  );
-
-  if (currentLevel === 1 && currentStage === 0) {
-    ctx.fillStyle = "#29475b";
-    ctx.fillText("PRACTICE AREA", 25, 82);
-  }
-
-  if (currentLevel === 2) {
-    ctx.fillStyle = "#ffd17b";
-    ctx.fillText("WATCH THE MOVING HAZARDS!", 25, 82);
-  }
-}
-
-// ============================================
-// TUTORIAL GUIDANCE
-// ============================================
-
-function drawTutorial() {
-  if (currentLevel !== 1 || currentStage !== 0) return;
-
-  ctx.fillStyle = "rgba(24, 48, 66, 0.86)";
-  ctx.fillRect(745, 25, 320, 77);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 13px Arial";
-  ctx.textAlign = "left";
-  ctx.fillText("SWING PRACTICE", 765, 50);
-
-  ctx.font = "12px Arial";
-  ctx.fillText("A / ←  Swing left", 765, 72);
-  ctx.fillText("D / →  Swing right", 765, 90);
-}
-
-// ============================================
-// TOAST MESSAGE
-// ============================================
-
-function showToast(message) {
-  toast.textContent = message;
-  toast.classList.add("show");
-
-  clearTimeout(toastTimer);
-
-  toastTimer = setTimeout(() => {
-    toast.classList.remove("show");
-  }, 1900);
-}
-
-// ============================================
-// MAIN DRAW
-// ============================================
-
-function drawGame() {
-  ctx.clearRect(0, 0, WIDTH, HEIGHT);
-
-  drawBackground();
-  drawTarget();
-  drawDiamonds();
-  drawHazards();
-  drawPendulum();
-  drawParticles();
-  drawGameLabels();
-  drawTutorial();
-}
-
-// ============================================
-// GAME LOOP
-// ============================================
-
-function gameLoop() {
-  frame++;
-
-  if (started && !paused && !gameOver && !levelComplete) {
-    updatePhysics();
-  }
-
-  updateParticles();
-  drawGame();
-
-  requestAnimationFrame(gameLoop);
-}
-
-// ============================================
-// KEYBOARD CONTROLS
-// ============================================
-
-document.addEventListener("keydown", event => {
-  if (
-    ["ArrowLeft", "ArrowRight", "Space"].includes(event.code)
-  ) {
-    event.preventDefault();
-  }
-
-  if (event.repeat && event.code === "Space") return;
-
-  if (event.code === "ArrowLeft" || event.code === "KeyA") {
-    leftPressed = true;
-  }
-
-  if (event.code === "ArrowRight" || event.code === "KeyD") {
-    rightPressed = true;
-  }
-
-  if (event.code === "Space") {
-    attemptRescue();
-  }
-
-  if (event.code === "KeyP") {
-    pauseGame();
-  }
-
-  if (event.code === "KeyR") {
-    restartGame();
-  }
-});
-
-document.addEventListener("keyup", event => {
-  if (event.code === "ArrowLeft" || event.code === "KeyA") {
-    leftPressed = false;
-  }
-
-  if (event.code === "ArrowRight" || event.code === "KeyD") {
-    rightPressed = false;
-  }
-});
-
-window.addEventListener("blur", () => {
-  leftPressed = false;
-  rightPressed = false;
-});
-
-// ============================================
-// BUTTON CONTROLS
-// ============================================
-
-function bindHoldButton(buttonId, direction) {
-  const button = document.getElementById(buttonId);
-
-  button.addEventListener("pointerdown", event => {
-    event.preventDefault();
-
-    if (!started || paused) return;
-
-    if (direction === "left") leftPressed = true;
-    if (direction === "right") rightPressed = true;
-
-    button.setPointerCapture(event.pointerId);
-  });
-
-  const release = () => {
-    if (direction === "left") leftPressed = false;
-    if (direction === "right") rightPressed = false;
-  };
-
-  button.addEventListener("pointerup", release);
-  button.addEventListener("pointercancel", release);
-  button.addEventListener("lostpointercapture", release);
-}
-
-bindHoldButton("leftButton", "left");
-bindHoldButton("rightButton", "right");
-
-document.getElementById("rescueButton")
-  .addEventListener("click", attemptRescue);
-
-startButton.addEventListener("click", () => {
-  if (paused) {
-    paused = false;
-    started = true;
-    overlay.classList.add("hidden");
-    document.getElementById("pauseButton").textContent = "Pause";
-    return;
-  }
-
-  startGame();
-});
-
-document.getElementById("pauseButton")
-  .addEventListener("click", pauseGame);
-
-document.getElementById("restartButton")
-  .addEventListener("click", restartGame);
-
-document.getElementById("levelOneButton")
-  .addEventListener("click", () => {
-    score = 0;
-    diamondCount = 0;
-    loadLevel(1);
-  });
-
-document.getElementById("levelTwoButton")
-  .addEventListener("click", () => {
-    score = 0;
-    diamondCount = 0;
-    loadLevel(2);
-  });
-
-// ============================================
-// INITIAL GAME SETUP
-// ============================================
-
-initializeStage();
-
-overlayTitle.textContent = "Pendulum Rescue";
-overlayText.textContent =
-  "Control the swinging rescue platform. Learn the controls, complete rescue objectives and collect optional diamonds.";
-
-startButton.textContent = "Start Game";
-
-updateInterface();
-drawGame();
-requestAnimationFrame(gameLoop);
-
-"use strict";
-
-// ======================================================
-// G0425 - PENDULUM RESCUE
-// Performance HUD + Stars + Timer + Characters
-// ======================================================
-
-const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
-
-const $ = id => document.getElementById(id);
-
-const WIDTH = canvas.width;
-const HEIGHT = canvas.height;
-
-const pivot = { x: 550, y: 85 };
-
-const pendulum = {
-  length: 235,
-  angle: 0.28,
-  velocity: 0,
-  acceleration: 0,
-  gravity: 0.0019,
-  damping: 0.997,
-  controlForce: 0.000055,
-  platformWidth: 105,
-  platformHeight: 19
-};
-
-// ======================================================
-// GAME STATE
-// ======================================================
-
-let score = 0;
-let rescueCount = 0;
-let diamondCount = 0;
-let lives = 3;
-
-let currentLevel = 1;
-let currentStage = 0;
-
-let started = false;
-let paused = false;
-let gameOver = false;
-let levelComplete = false;
-
-let leftPressed = false;
-let rightPressed = false;
-
-let frame = 0;
-let remainingTime = 180;
-let elapsedTime = 0;
-let lastTime = 0;
-let rescueCooldown = 0;
-let invulnerableTimer = 0;
-
-let accurateRescues = 0;
-let failedAttempts = 0;
-let completedRescues = new Set();
-
-let particles = [];
-let diamonds = [];
-let hazards = [];
-let clouds = [];
-let backgroundParticles = [];
-let toastTimeout = null;
-
-// ======================================================
-// LEVEL CONFIGURATION
-// ======================================================
-
-const levelOneStages = [
-  {
-    name: "Practice Swing",
-    targetAngle: 0.68,
-    tolerance: 0.23,
-    maxSpeed: 0.055,
-    diamonds: [-0.12, 0.37],
-    guide: "Practice swinging! Move left and right to approach the glowing destination."
-  },
-  {
-    name: "The First Rescue",
-    targetAngle: -0.88,
-    tolerance: 0.19,
-    maxSpeed: 0.047,
-    diamonds: [-0.43, 0.18],
-    guide: "Your first rescue character is waiting on the LEFT. Align your platform and press Space."
-  },
-  {
-    name: "The Final Rescue",
-    targetAngle: 1.02,
-    tolerance: 0.17,
-    maxSpeed: 0.043,
-    diamonds: [0.45, 0.78],
-    guide: "The final rescue character is waiting on the RIGHT. Control your swing carefully!"
-  }
-];
-
-const levelTwoStages = [
-  {
-    name: "Moving Hazard",
-    targetAngle: -0.95,
-    tolerance: 0.15,
-    maxSpeed: 0.039,
-    diamonds: [-0.35, 0.25],
-    guide: "Watch the moving hazard. Wait for a safe opening before rescuing."
-  },
-  {
-    name: "Competing Hazards",
-    targetAngle: 0.93,
-    tolerance: 0.14,
-    maxSpeed: 0.036,
-    diamonds: [0.35, -0.52],
-    guide: "Two hazards are moving through the arena. Time your swing carefully."
-  },
-  {
-    name: "The Final Challenge",
-    targetAngle: -1.12,
-    tolerance: 0.12,
-    maxSpeed: 0.032,
-    diamonds: [-0.7, 0.58],
-    guide: "Final challenge! Avoid the hazards and reach the rescue destination accurately."
-  }
-];
-
-function getStages() {
-  return currentLevel === 1 ? levelOneStages : levelTwoStages;
-}
-
-function getStage() {
-  return getStages()[currentStage];
-}
-
-// ======================================================
-// PENDULUM POSITION
-// ======================================================
-
-function getPlatformPosition() {
-  return {
-    x: pivot.x + Math.sin(pendulum.angle) * pendulum.length,
-    y: pivot.y + Math.cos(pendulum.angle) * pendulum.length
-  };
-}
-
-function getTargetPosition() {
-  const angle = getStage().targetAngle;
-
-  return {
-    x: pivot.x + Math.sin(angle) * pendulum.length,
-    y: pivot.y + Math.cos(angle) * pendulum.length
-  };
-}
-
-// ======================================================
-// TIMER
-// ======================================================
-
-function formatTime(seconds) {
-  const safeSeconds = Math.max(0, Math.ceil(seconds));
-  const minutes = Math.floor(safeSeconds / 60);
-  const remaining = safeSeconds % 60;
-
-  return String(minutes).padStart(2, "0") + ":" +
-    String(remaining).padStart(2, "0");
-}
-
-function updateTimerDisplay() {
-  $("timer").textContent = formatTime(remainingTime);
-
-  $("timer").parentElement.classList.toggle(
-    "urgent",
-    remainingTime <= 30
-  );
-}
-
-function updateTimer(deltaSeconds) {
-  if (!started || paused || gameOver || levelComplete) return;
-
-  remainingTime -= deltaSeconds;
-  elapsedTime += deltaSeconds;
-
-  if (remainingTime <= 0) {
-    remainingTime = 0;
-    updateTimerDisplay();
-    finishGameOver("TIME'S UP!");
-    return;
-  }
-
-  updateTimerDisplay();
-}
-
-// ======================================================
-// SCORING
-// ======================================================
-
-function addScore(points, message) {
-  score = Math.max(0, score + points);
-
-  updateInterface();
-
-  if (message) showToast(message);
-}
-
-function scoreRescue(accurate) {
-  addScore(100, "RESCUE COMPLETE! +100");
-
-  if (accurate) {
-    accurateRescues++;
-    addScore(50, "PERFECT POSITION! +50");
-  }
-}
-
-function scoreDiamond() {
-  diamondCount++;
-  addScore(50, "DIAMOND COLLECTED! +50");
-}
-
-function scoreFailedAttempt() {
-  failedAttempts++;
-  addScore(-10, "FAILED ATTEMPT! -10");
-}
-
-// ======================================================
-// STAGE INITIALIZATION
-// ======================================================
-
-function initializeStage() {
-  const stage = getStage();
-
-  pendulum.angle = 0.28;
-  pendulum.velocity = 0;
-  pendulum.acceleration = 0;
-
-  rescueCooldown = 0;
-  invulnerableTimer = 0;
-
-  diamonds = stage.diamonds.map((angle, index) => ({
-    angle,
-    collected: false,
-    phase: index * 2.5,
-    radius: 12
-  }));
-
-  createHazards();
-
-  instruction.textContent = stage.guide;
-
-  updateInterface();
-}
-
-// ======================================================
-// RESCUE CHARACTER
-// ======================================================
-
-let rescueCharacter = null;
-
-function createRescueCharacter() {
-  const target = getTargetPosition();
-
-  rescueCharacter = {
-    x: target.x,
-    y: target.y - 32,
-    rescued: false,
-    celebration: 0,
-    phase: Math.random() * 6
-  };
-}
-
-function drawCharacter() {
-  if (!rescueCharacter || rescueCharacter.rescued) return;
-
-  const character = rescueCharacter;
-
-  const bob = Math.sin(frame * 0.08 + character.phase) * 5;
-  const blink = Math.sin(frame * 0.035 + character.phase) > 0.97;
-
-  const x = character.x;
-  const y = character.y + bob;
-
-  // Waiting shadow
-  ctx.fillStyle = "rgba(30,50,60,0.2)";
-  ctx.beginPath();
-  ctx.ellipse(x, y + 27, 18, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Body
-  ctx.fillStyle = "#f5bd80";
-  ctx.beginPath();
-  ctx.arc(x, y, 14, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Hair
-  ctx.fillStyle = "#49344a";
-  ctx.beginPath();
-  ctx.arc(x, y - 6, 13, Math.PI, Math.PI * 2);
-  ctx.fill();
-
-  // Eyes
-  ctx.fillStyle = "#28374a";
-
-  if (!blink) {
-    ctx.beginPath();
-    ctx.arc(x - 5, y - 1, 1.8, 0, Math.PI * 2);
-    ctx.arc(x + 5, y - 1, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Smile
-  ctx.strokeStyle = "#9d4f4f";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(x, y + 3, 4, 0.15, Math.PI - 0.15);
-  ctx.stroke();
-
-  // Clothes
-  ctx.fillStyle = "#55b9d0";
-  ctx.beginPath();
-  ctx.roundRect(x - 11, y + 13, 22, 18, 6);
-  ctx.fill();
-
-  // Arms
-  ctx.strokeStyle = "#f5bd80";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(x - 10, y + 17);
-  ctx.lineTo(x - 17, y + 23 + Math.sin(frame * 0.1) * 3);
-  ctx.moveTo(x + 10, y + 17);
-  ctx.lineTo(x + 17, y + 23 - Math.sin(frame * 0.1) * 3);
-  ctx.stroke();
-
-  // Waiting indicator
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 11px Arial";
-  ctx.textAlign = "center";
-  ctx.fillText("HELP!", x, y - 25);
-}
-
-function celebrateCharacter() {
-  if (!rescueCharacter) return;
-
-  rescueCharacter.rescued = true;
-  rescueCharacter.celebration = 45;
-
-  createParticles(
-    rescueCharacter.x,
-    rescueCharacter.y,
-    "#ffe58a",
-    30
-  );
-}
-
-// ======================================================
-// HAZARDS
-// ======================================================
-
-function createHazards() {
-  hazards = [];
-
-  if (currentLevel === 1) return;
-
-  if (currentStage === 0) {
-    hazards.push({
-      x: 550, y: 340,
-      baseX: 550, baseY: 340,
-      rangeX: 170, rangeY: 0,
-      speed: 0.018, phase: 0,
-      radius: 23
-    });
-  }
-
-  if (currentStage === 1) {
-    hazards.push({
-      x: 420, y: 330,
-      baseX: 420, baseY: 330,
-      rangeX: 125, rangeY: 0,
-      speed: 0.023, phase: 0,
-      radius: 22
-    });
-
-    hazards.push({
-      x: 700, y: 390,
-      baseX: 700, baseY: 390,
-      rangeX: 0, rangeY: 85,
-      speed: 0.021, phase: 2.2,
-      radius: 25
-    });
-  }
-
-  if (currentStage === 2) {
-    hazards.push({
-      x: 420, y: 335,
-      baseX: 420, baseY: 335,
-      rangeX: 135, rangeY: 0,
-      speed: 0.025, phase: 1,
-      radius: 23
-    });
-
-    hazards.push({
-      x: 710, y: 340,
-      baseX: 710, baseY: 340,
-      rangeX: 0, rangeY: 95,
-      speed: 0.025, phase: 3,
-      radius: 24
-    });
-  }
-}
-
-function updateHazards() {
-  hazards.forEach(hazard => {
-    hazard.x = hazard.baseX +
-      Math.sin(frame * hazard.speed + hazard.phase) * hazard.rangeX;
-
-    hazard.y = hazard.baseY +
-      Math.sin(frame * hazard.speed + hazard.phase) * hazard.rangeY;
-  });
-}
-
-function drawHazards() {
-  hazards.forEach(hazard => {
-    ctx.save();
-
-    // Warning ring
-    ctx.strokeStyle = "rgba(255,120,100,0.25)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(hazard.x, hazard.y, hazard.radius + 12, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Hazard body
-    ctx.shadowColor = "#ff5c58";
-    ctx.shadowBlur = 13;
-    ctx.fillStyle = "#ef6262";
-
-    ctx.beginPath();
-    ctx.arc(
-      hazard.x,
-      hazard.y,
-      hazard.radius,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-
-    ctx.strokeStyle = "#ffd0b7";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(hazard.x - 7, hazard.y - 5, 4, 0, Math.PI * 2);
-    ctx.arc(hazard.x + 7, hazard.y - 5, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-  });
-}
-
-// ======================================================
-// PHYSICS
-// ======================================================
-
-function updatePhysics() {
-  let control = 0;
-
-  if (leftPressed) control -= 1;
-  if (rightPressed) control += 1;
-
-  pendulum.acceleration =
-    -pendulum.gravity * Math.sin(pendulum.angle) +
-    control * pendulum.controlForce;
-
-  pendulum.velocity += pendulum.acceleration;
-  pendulum.velocity *= pendulum.damping;
-  pendulum.angle += pendulum.velocity;
-
-  pendulum.angle = Math.max(
-    -1.35,
-    Math.min(1.35, pendulum.angle)
-  );
-
-  if (Math.abs(pendulum.angle) >= 1.35) {
-    pendulum.velocity *= -0.35;
-  }
-
-  if (rescueCooldown > 0) rescueCooldown--;
-  if (invulnerableTimer > 0) invulnerableTimer--;
-
-  updateHazards();
-  checkDiamondCollection();
-  checkHazardCollisions();
-}
-
-// ======================================================
-// DIAMONDS
-// ======================================================
-
-function checkDiamondCollection() {
-  const position = getPlatformPosition();
-
-  diamonds.forEach(diamond => {
-    if (diamond.collected) return;
-
-    const x =
-      pivot.x + Math.sin(diamond.angle) * pendulum.length;
-
-    const y =
-      pivot.y + Math.cos(diamond.angle) * pendulum.length;
-
-    if (Math.hypot(position.x - x, position.y - y) < 27) {
-      diamond.collected = true;
-
-      scoreDiamond();
-
-      createParticles(x, y, "#70f4ff", 18);
-    }
-  });
-}
-
-function drawDiamonds() {
-  diamonds.forEach(diamond => {
-    if (diamond.collected) return;
-
-    const bob = Math.sin(frame * 0.06 + diamond.phase) * 6;
-    const rotation = frame * 0.035 + diamond.phase;
-
-    const x =
-      pivot.x + Math.sin(diamond.angle) * pendulum.length;
-
-    const y =
-      pivot.y + Math.cos(diamond.angle) * pendulum.length + bob;
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rotation);
-
-    ctx.shadowColor = "#5cf5ff";
-    ctx.shadowBlur = 15;
-
-    ctx.fillStyle = "#54e8f4";
-    ctx.beginPath();
-    ctx.moveTo(0, -diamond.radius);
-    ctx.lineTo(diamond.radius, 0);
-    ctx.lineTo(0, diamond.radius);
-    ctx.lineTo(-diamond.radius, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.restore();
-  });
-}
-
-// ======================================================
-// COLLISIONS
-// ======================================================
-
-function checkHazardCollisions() {
-  if (currentLevel !== 2 || invulnerableTimer > 0) return;
-
-  const position = getPlatformPosition();
-
-  for (const hazard of hazards) {
-    const distance = Math.hypot(
-      position.x - hazard.x,
-      position.y - hazard.y
-    );
-
-    if (distance < hazard.radius + 34) {
-      handleHazardCollision();
-      break;
-    }
-  }
-}
-
-function handleHazardCollision() {
-  lives--;
-  invulnerableTimer = 100;
-
-  pendulum.angle = 0.28;
-  pendulum.velocity = 0;
-
-  leftPressed = false;
-  rightPressed = false;
-
-  addScore(-25, "HAZARD HIT! -25");
-
-  createParticles(
-    getPlatformPosition().x,
-    getPlatformPosition().y,
-    "#ff7777",
-    20
-  );
-
-  if (lives <= 0) {
-    finishGameOver("MISSION FAILED");
-  }
-}
-
-// ======================================================
-// RESCUE
-// ======================================================
-
-function attemptRescue() {
-  if (!started || paused || gameOver || levelComplete) return;
-  if (rescueCooldown > 0) return;
-
-  rescueCooldown = 35;
-
-  const stage = getStage();
-  const difference = Math.abs(
-    pendulum.angle - stage.targetAngle
-  );
-
-  const speed = Math.abs(pendulum.velocity);
-
-  const aligned = difference <= stage.tolerance;
-  const slowEnough = speed <= stage.maxSpeed;
-
-  if (aligned && slowEnough) {
-    completeRescue(true);
-  } else if (aligned && !slowEnough) {
-    showToast("GOOD POSITION! SLOW DOWN");
-    instruction.textContent =
-      "You are close! Allow the platform to slow down before rescuing.";
-  } else {
-    scoreFailedAttempt();
-    showToast("NOT ALIGNED! TRY AGAIN");
-    instruction.textContent =
-      "Move closer to the character's destination before pressing Space.";
-  }
-}
-
-function completeRescue(accurate) {
-  const rescueKey = currentLevel + "-" + currentStage;
-
-  // Prevent duplicate rewards.
-  if (completedRescues.has(rescueKey)) return;
-
-  completedRescues.add(rescueKey);
-
-  scoreRescue(accurate);
-  rescueCount++;
-
-  const position = getPlatformPosition();
-
-  celebrateCharacter();
-
-  createParticles(position.x, position.y, "#ffe58a", 35);
-  createParticles(position.x, position.y, "#75e8d5", 22);
-
-  showToast("RESCUE SUCCESSFUL!");
-
-  updateInterface();
-
-  started = false;
-  leftPressed = false;
-  rightPressed = false;
-
-  if (currentStage < getStages().length - 1) {
-    currentStage++;
-
-    overlayTitle.textContent = "RESCUE SUCCESSFUL!";
-    overlayText.textContent =
-      "Wonderful work! The next rescue character is waiting. Continue your mission.";
-    $("resultStars").textContent = "";
-    $("resultDetails").textContent = "";
-    startButtonText("Next Rescue");
-    overlay.classList.remove("hidden");
-
-    instruction.textContent =
-      "Rescue completed! Start the next stage when ready.";
-  } else {
-    completeLevel();
-  }
-}
-
-// ======================================================
-// STAR REWARD SYSTEM
-// ======================================================
-
-function calculateStars() {
-  const stages = getStages().length;
-  const rescueRatio = rescueCount / stages;
-  const accuracyRatio = rescueCount > 0
-    ? accurateRescues / rescueCount
-    : 0;
-
-  const diamondsCollected = diamondCount;
-
-  const fastFinish = elapsedTime <= 120;
-
-  let stars = 0;
-
-  // Completing all rescue objectives is required for any stars.
-  if (rescueRatio < 1) return 0;
-
-  stars = 1;
-
-  // Second star: strong accuracy or optional diamond collection.
-  if (accuracyRatio >= 0.66 || diamondsCollected >= 2) {
-    stars = 2;
-  }
-
-  // Third star: excellent accuracy, diamonds and quick completion.
-  if (
-    accuracyRatio >= 0.9 &&
-    diamondsCollected >= 3 &&
-    fastFinish
-  ) {
-    stars = 3;
-  }
-
-  return stars;
-}
-
-function calculatePerformanceBonus() {
-  let bonus = 0;
-
-  if (elapsedTime <= 60) bonus += 150;
-  else if (elapsedTime <= 90) bonus += 100;
-  else if (elapsedTime <= 120) bonus += 50;
-
-  if (failedAttempts === 0) bonus += 75;
-
-  return bonus;
-}
-
-function showStarCelebration(stars) {
-  $("resultStars").innerHTML = "";
-
-  for (let i = 0; i < 3; i++) {
-    const star = document.createElement("span");
-
-    star.textContent = "★";
-    star.className = i < stars ? "earned" : "empty";
-    star.style.animationDelay = (i * 0.3) + "s";
-
-    $("resultStars").appendChild(star);
-  }
-}
-
-// ======================================================
-// LEVEL COMPLETION
-// ======================================================
-
-function completeLevel() {
-  levelComplete = true;
-  started = false;
-
-  const stars = calculateStars();
-  const performanceBonus = calculatePerformanceBonus();
-
-  addScore(performanceBonus);
-
-  overlayTitle.textContent = "LEVEL " + currentLevel + " COMPLETE!";
-  overlayText.textContent =
-    "All rescue objectives completed! Here is your performance reward.";
-
-  showStarCelebration(stars);
-
-  $("resultDetails").textContent =
-    "Final time: " + formatTime(elapsedTime) +
-    " • Performance bonus: +" + performanceBonus;
-
-  startButtonText(
-    currentLevel === 1 ? "Unlock Level 2" : "Play Again"
-  );
-
-  overlay.classList.remove("hidden");
-
-  instruction.textContent =
-    "Excellent work! You completed all rescue objectives and earned " +
-    stars + " star(s).";
-
-  updateInterface();
-
-  // Celebration burst
-  createParticles(550, 250, "#ffe58a", 60);
-  createParticles(400, 270, "#74e5d4", 30);
-  createParticles(700, 270, "#77c8ff", 30);
-}
-
-// ======================================================
-// GAME OVER
-// ======================================================
-
-function finishGameOver(message) {
-  started = false;
-  paused = false;
-  gameOver = true;
-
-  leftPressed = false;
-  rightPressed = false;
-
-  overlayTitle.textContent = message;
-  overlayText.textContent =
-    "Your mission ended. Your final score is " + score +
-    ". You can restart and try again.";
-
-  $("resultStars").textContent = "";
-  $("resultDetails").textContent =
-    "Time played: " + formatTime(elapsedTime);
-
-  startButtonText("Retry Mission");
-  overlay.classList.remove("hidden");
-
-  instruction.textContent =
-    "Mission ended. Restart to try again.";
-
-  updateInterface();
-}
-
-// ======================================================
-// LEVEL MANAGEMENT
-// ======================================================
-
-function resetGameState(level) {
-  currentLevel = level;
-  currentStage = 0;
-
-  score = 0;
-  rescueCount = 0;
-  diamondCount = 0;
-  lives = 3;
-
-  elapsedTime = 0;
-  remainingTime = 180;
-
-  accurateRescues = 0;
-  failedAttempts = 0;
-
-  completedRescues.clear();
-
-  started = false;
-  paused = false;
-  gameOver = false;
-  levelComplete = false;
-
-  leftPressed = false;
-  rightPressed = false;
-
-  particles = [];
-
-  initializeStage();
-
-  overlayTitle.textContent =
-    level === 1 ? "The First Rescue" : "The Hazard Rescue";
-
-  overlayText.textContent =
-    level === 1
-      ? "Learn the controls and complete three beginner-friendly rescue objectives."
-      : "Avoid moving hazards and complete three challenging rescue objectives.";
-
-  $("resultStars").textContent = "";
-  $("resultDetails").textContent = "";
-
-  startButtonText("Start Game");
-  overlay.classList.remove("hidden");
-
-  updateInterface();
-  updateTimerDisplay();
-}
-
-function loadNextStage() {
-  initializeStage();
-  createRescueCharacter();
-
-  overlayTitle.textContent = "NEXT RESCUE";
-  overlayText.textContent =
-    "A new rescue character is waiting. Keep controlling your pendulum.";
-
-  $("resultStars").textContent = "";
-  $("resultDetails").textContent = "";
-
-  startButtonText("Continue");
-  overlay.classList.remove("hidden");
-
-  updateInterface();
-}
-
-function startGame() {
-  if (gameOver) {
-    resetGameState(currentLevel);
-    return;
-  }
-
-  if (levelComplete) {
-    if (currentLevel === 1) {
-      resetGameState(2);
-    } else {
-      resetGameState(1);
-    }
-    return;
-  }
-
-  started = true;
-  paused = false;
-
-  lastTime = performance.now();
-
-  overlay.classList.add("hidden");
-
-  instruction.textContent = getStage().guide;
-
-  updateInterface();
-}
-
-function pauseGame() {
-  if (gameOver || levelComplete) return;
-
-  if (!started && !paused) return;
-
-  if (!paused) {
-    paused = true;
-    started = false;
-
-    leftPressed = false;
-    rightPressed = false;
-
-    overlayTitle.textContent = "GAME PAUSED";
-    overlayText.textContent =
-      "Your pendulum and timer are paused. Continue whenever you're ready.";
-
-    startButtonText("Resume Game");
-    overlay.classList.remove("hidden");
-
-    $("pauseButton").textContent = "▶ Resume";
-  } else {
-    paused = false;
-    started = true;
-
-    lastTime = performance.now();
-
-    overlay.classList.add("hidden");
-
-    $("pauseButton").textContent = "Ⅱ Pause";
-  }
-}
-
-function restartGame() {
-  resetGameState(currentLevel);
-  $("pauseButton").textContent = "Ⅱ Pause";
-}
-
-// ======================================================
-// HUD
-// ======================================================
-
-function updateInterface() {
-  $("score").textContent = score;
-  $("rescues").textContent =
-    rescueCount + " / " + getStages().length;
-
-  $("diamonds").textContent = diamondCount;
-  $("hudLevel").textContent = currentLevel;
-
-  $("levelTitle").textContent =
-    currentLevel === 1 ? "THE FIRST RESCUE" : "THE HAZARD RESCUE";
-
-  $("stageName").textContent = getStage().name;
-
-  $("stageProgress").textContent =
-    "Stage " + (currentStage + 1) +
-    " / " + getStages().length;
-
-  $("progressFill").style.width =
-    (rescueCount / getStages().length * 100) + "%";
-
-  const stars = calculateStars();
-
-  $("starProgress").textContent =
-    "★".repeat(stars) + "☆".repeat(3 - stars);
-
-  $("levelOneButton").classList.toggle(
-    "active",
-    currentLevel === 1
-  );
-
-  $("levelTwoButton").classList.toggle(
-    "active",
-    currentLevel === 2
-  );
-
-  updateTimerDisplay();
-}
-
-// ======================================================
-// BUTTON HELPERS
-// ======================================================
-
-function startButtonText(text) {
-  $("startButton").textContent = text;
-}
-
-function showToast(message) {
-  $("toast").textContent = message;
-  $("toast").classList.add("show");
-
-  clearTimeout(toastTimeout);
-
-  toastTimeout = setTimeout(() => {
-    $("toast").classList.remove("show");
-  }, 1800);
-}
-
-// ======================================================
-// ENVIRONMENT INITIALIZATION
-// ======================================================
-
-function initializeEnvironment() {
-  clouds = [
-    { x: 130, y: 100, speed: 0.18, size: 1 },
-    { x: 440, y: 150, speed: 0.12, size: 0.8 },
-    { x: 840, y: 105, speed: 0.15, size: 1.1 }
-  ];
-
-  backgroundParticles = [];
-
-  for (let i = 0; i < 35; i++) {
-    backgroundParticles.push({
-      x: Math.random() * WIDTH,
-      y: Math.random() * HEIGHT,
-      speed: 0.2 + Math.random() * 0.5,
-      size: 1 + Math.random() * 2,
-      phase: Math.random() * 6
-    });
-  }
-}
-
-function updateEnvironment() {
-  clouds.forEach(cloud => {
-    cloud.x += cloud.speed;
-
-    if (cloud.x > WIDTH + 100) {
-      cloud.x = -100;
-    }
-  });
-
-  backgroundParticles.forEach(particle => {
-    particle.y -= particle.speed;
-
-    particle.x += Math.sin(
-      frame * 0.01 + particle.phase
-    ) * 0.2;
-
-    if (particle.y < -10) {
-      particle.y = HEIGHT + 10;
-      particle.x = Math.random() * WIDTH;
-    }
-  });
-}
-
-// ======================================================
-// BACKGROUND DRAWING
-// ======================================================
-
-function drawCloud(cloud) {
-  const size = cloud.size;
-
-  ctx.fillStyle =
-    currentLevel === 1
-      ? "rgba(255,255,255,0.58)"
-      : "rgba(174,194,219,0.13)";
-
-  ctx.beginPath();
-  ctx.arc(cloud.x, cloud.y, 20 * size, 0, Math.PI * 2);
-  ctx.arc(cloud.x + 23 * size, cloud.y - 9 * size,
-    26 * size, 0, Math.PI * 2);
-  ctx.arc(cloud.x + 51 * size, cloud.y,
-    19 * size, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function drawBackground() {
-  const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-
-  if (currentLevel === 1) {
-    gradient.addColorStop(0, "#a8dfea");
-    gradient.addColorStop(1, "#e5f5d9");
-  } else {
-    gradient.addColorStop(0, "#263c58");
-    gradient.addColorStop(1, "#111e32");
-  }
-
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  if (currentLevel === 1) {
-    // Distant parallax hills
-    ctx.fillStyle = "#b0dfbd";
-    ctx.beginPath();
-    ctx.moveTo(0, 390);
-    ctx.quadraticCurveTo(260, 270, 540, 390);
-    ctx.quadraticCurveTo(850, 270, WIDTH, 390);
-    ctx.lineTo(WIDTH, HEIGHT);
-    ctx.lineTo(0, HEIGHT);
-    ctx.fill();
-
-    ctx.fillStyle = "#91d2ad";
-    ctx.beginPath();
-    ctx.moveTo(0, 455);
-    ctx.quadraticCurveTo(230, 360, 460, 455);
-    ctx.quadraticCurveTo(760, 355, WIDTH, 455);
-    ctx.lineTo(WIDTH, HEIGHT);
-    ctx.lineTo(0, HEIGHT);
-    ctx.fill();
-
-    clouds.forEach(drawCloud);
-  } else {
-    // Industrial background
-    ctx.fillStyle = "#304660";
-
-    for (let x = 25; x < WIDTH; x += 150) {
-      ctx.fillRect(x, 160, 70, 280);
-
-      ctx.fillStyle = "#47627d";
-      ctx.fillRect(x + 12, 180, 45, 12);
-      ctx.fillRect(x + 12, 220, 45, 12);
-
-      ctx.fillStyle = "#304660";
-    }
-
-    clouds.forEach(drawCloud);
-  }
-
-  // Gentle floating environmental particles
-  backgroundParticles.forEach(particle => {
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle =
-      currentLevel === 1 ? "#ffffff" : "#9fc9e9";
-
-    ctx.beginPath();
-    ctx.arc(
-      particle.x,
-      particle.y,
-      particle.size,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-  });
-
-  ctx.globalAlpha = 1;
-
-  // Ground
-  ctx.fillStyle =
-    currentLevel === 1 ? "#77b98e" : "#364a61";
-
-  ctx.fillRect(0, 505, WIDTH, 55);
-
-  ctx.fillStyle =
-    currentLevel === 1 ? "#a6d8a5" : "#71879c";
-
-  ctx.fillRect(0, 505, WIDTH, 5);
-}
-
-// ======================================================
-// TARGET DRAWING
-// ======================================================
-
-function drawTarget() {
-  const target = getTargetPosition();
-  const pulse = 1 + Math.sin(frame * 0.07) * 0.08;
-
-  ctx.save();
-  ctx.translate(target.x, target.y);
-  ctx.scale(pulse, pulse);
-
-  ctx.strokeStyle = "#f4a742";
-  ctx.lineWidth = 4;
-
-  ctx.beginPath();
-  ctx.arc(0, 0, 42, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = "rgba(255,221,135,0.25)";
-  ctx.beginPath();
-  ctx.arc(0, 0, 30, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#f4a742";
-  ctx.fillRect(-30, 15, 60, 15);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 12px Arial";
-  ctx.textAlign = "center";
-  ctx.fillText("RESCUE", 0, -52);
-
-  ctx.restore();
-}
-
-// ======================================================
-// PENDULUM DRAWING
-// ======================================================
-
-function drawPendulum() {
-  const position = getPlatformPosition();
-
-  // Support beam
-  ctx.fillStyle =
-    currentLevel === 1 ? "#5b7081" : "#8994a4";
-
-  ctx.fillRect(pivot.x - 95, 30, 190, 15);
-
-  // Support tower
-  ctx.fillStyle =
-    currentLevel === 1 ? "#71899b" : "#596c82";
-
-  ctx.fillRect(pivot.x - 12, 40, 24, 35);
-
-  // Rope
-  ctx.strokeStyle = "#344c5e";
-  ctx.lineWidth = 5;
-
-  ctx.beginPath();
-  ctx.moveTo(pivot.x, pivot.y);
-  ctx.lineTo(position.x, position.y);
-  ctx.stroke();
-
-  // Subtle rope highlight
-  ctx.strokeStyle = "rgba(255,255,255,0.35)";
-  ctx.lineWidth = 1;
-
-  ctx.beginPath();
-  ctx.moveTo(pivot.x - 1, pivot.y);
-  ctx.lineTo(position.x - 1, position.y);
-  ctx.stroke();
-
-  // Rescue platform
-  ctx.save();
-  ctx.translate(position.x, position.y);
-  ctx.rotate(-pendulum.angle);
-
-  ctx.fillStyle = "#344b63";
-  ctx.fillRect(
-    -pendulum.platformWidth / 2,
-    -pendulum.platformHeight / 2,
-    pendulum.platformWidth,
-    pendulum.platformHeight
-  );
-
-  ctx.fillStyle = "#73dfca";
-  ctx.fillRect(
-    -pendulum.platformWidth / 2,
-    -pendulum.platformHeight / 2,
-    pendulum.platformWidth,
-    5
-  );
-
-  ctx.fillStyle = "#f4d16e";
-  ctx.fillRect(-35, 5, 12, 9);
-  ctx.fillRect(23, 5, 12, 9);
-
-  ctx.restore();
-
-  // Fixed pivot
-  ctx.fillStyle = "#f6d16c";
-  ctx.beginPath();
-  ctx.arc(pivot.x, pivot.y, 11, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = "#344b63";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  // Collision feedback
-  if (invulnerableTimer > 0 && frame % 10 < 5) {
-    ctx.strokeStyle = "#ff7676";
-    ctx.lineWidth = 4;
-
-    ctx.beginPath();
-    ctx.arc(position.x, position.y, 47, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-}
-
-// ======================================================
-// PARTICLES
-// ======================================================
-
-function createParticles(x, y, color, amount) {
-  for (let i = 0; i < amount; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 1 + Math.random() * 4;
-
-    particles.push({
-      x,
-      y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      life: 35 + Math.random() * 20,
-      color,
-      size: 2 + Math.random() * 4
-    });
-  }
-}
-
-function updateParticles() {
-  particles.forEach(particle => {
-    particle.x += particle.vx;
-    particle.y += particle.vy;
-    particle.vy += 0.07;
-    particle.life--;
-  });
-
-  particles = particles.filter(p => p.life > 0);
-}
-
-function drawParticles() {
-  particles.forEach(particle => {
-    ctx.globalAlpha = Math.max(0, particle.life / 55);
-    ctx.fillStyle = particle.color;
-
-    ctx.beginPath();
-    ctx.arc(
-      particle.x,
-      particle.y,
-      particle.size,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-  });
-
-  ctx.globalAlpha = 1;
-}
-
-// ======================================================
-// GAME LABELS
-// ======================================================
-
-function drawGameLabels() {
-  ctx.fillStyle =
-    currentLevel === 1 ? "#29475b" : "#ffffff";
-
-  ctx.font = "bold 17px Arial";
-  ctx.textAlign = "left";
-
-  ctx.fillText(
-    currentLevel === 1
-      ? "THE FIRST RESCUE"
-      : "THE HAZARD RESCUE",
-    25,
-    35
-  );
-
-  ctx.font = "13px Arial";
-  ctx.fillText(getStage().name, 25, 58);
-
-  if (currentLevel === 2) {
-    ctx.fillStyle = "#ffd17b";
-    ctx.fillText("WATCH THE MOVING HAZARDS!", 25, 82);
-  }
-}
-
-// ======================================================
-// MAIN RENDER
-// ======================================================
-
-function drawGame() {
-  ctx.clearRect(0, 0, WIDTH, HEIGHT);
-
-  drawBackground();
-  drawTarget();
-  drawDiamonds();
-  drawHazards();
-  drawCharacter();
-  drawPendulum();
-  drawParticles();
-  drawGameLabels();
-}
-
-// ======================================================
-// MAIN GAME LOOP
-// ======================================================
-
-function gameLoop(timestamp) {
-  frame++;
-
-  if (!lastTime) lastTime = timestamp;
-
-  const deltaSeconds = Math.min(
-    (timestamp - lastTime) / 1000,
-    0.05
-  );
-
-  lastTime = timestamp;
-
-  if (started && !paused && !gameOver && !levelComplete) {
-    updateTimer(deltaSeconds);
-
-    if (started) {
-      updatePhysics();
-    }
-  }
-
-  updateEnvironment();
-  updateParticles();
-
-  drawGame();
-
-  requestAnimationFrame(gameLoop);
-}
-
-// ======================================================
-// KEYBOARD CONTROLS
-// ======================================================
-
-document.addEventListener("keydown", event => {
-  if (["ArrowLeft", "ArrowRight", "Space"].includes(event.code)) {
-    event.preventDefault();
-  }
-
-  if (event.repeat && event.code === "Space") return;
-
-  if (event.code === "ArrowLeft" || event.code === "KeyA") {
-    leftPressed = true;
-  }
-
-  if (event.code === "ArrowRight" || event.code === "KeyD") {
-    rightPressed = true;
-  }
-
-  if (event.code === "Space") {
-    attemptRescue();
-  }
-
-  if (event.code === "KeyP") {
-    pauseGame();
-  }
-
-  if (event.code === "KeyR") {
-    restartGame();
-  }
-});
-
-document.addEventListener("keyup", event => {
-  if (event.code === "ArrowLeft" || event.code === "KeyA") {
-    leftPressed = false;
-  }
-
-  if (event.code === "ArrowRight" || event.code === "KeyD") {
-    rightPressed = false;
-  }
-});
-
-window.addEventListener("blur", () => {
-  leftPressed = false;
-  rightPressed = false;
-});
-
-// ======================================================
-// TOUCH AND MOUSE CONTROLS
-// ======================================================
-
-function bindHoldButton(buttonId, direction) {
-  const button = $(buttonId);
-
-  button.addEventListener("pointerdown", event => {
-    event.preventDefault();
-
-    if (!started || paused) return;
-
-    if (direction === "left") leftPressed = true;
-    if (direction === "right") rightPressed = true;
-
-    button.setPointerCapture(event.pointerId);
-  });
-
-  const release = () => {
-    if (direction === "left") leftPressed = false;
-    if (direction === "right") rightPressed = false;
-  };
-
-  button.addEventListener("pointerup", release);
-  button.addEventListener("pointercancel", release);
-  button.addEventListener("lostpointercapture", release);
-}
-
-bindHoldButton("leftButton", "left");
-bindHoldButton("rightButton", "right");
-
-$("rescueButton").addEventListener("click", attemptRescue);
-$("pauseButton").addEventListener("click", pauseGame);
-$("restartButton").addEventListener("click", restartGame);
-
-$("startButton").addEventListener("click", () => {
-  if (paused) {
-    pauseGame();
-    return;
-  }
-
-  if (currentStage > 0 && !gameOver && !levelComplete) {
-    startGame();
-    return;
-  }
-
-  startGame();
-});
-
-$("levelOneButton").addEventListener("click", () => {
-  resetGameState(1);
-});
-
-$("levelTwoButton").addEventListener("click", () => {
-  resetGameState(2);
-});
-
-// ======================================================
-// INITIAL SETUP
-// ======================================================
-
-function initialSetup() {
-  initializeEnvironment();
-
-  initializeStage();
-  createRescueCharacter();
-
-  updateInterface();
-  updateTimerDisplay();
-
-  overlayTitle.textContent = "Pendulum Rescue";
-  overlayText.textContent =
-    "Swing the rescue platform, save the waiting characters, collect diamonds and earn up to three stars.";
-
-  startButtonText("Start Game");
-
-  requestAnimationFrame(gameLoop);
-}
-
-initialSetup();

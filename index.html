@@ -319,3 +319,342 @@
 </body>
 </html>
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10172b">
+
+    <title>Pendulum Rescue</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div id="gameContainer">
+
+    <!-- GAME CANVAS -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- MAIN MENU -->
+    <section id="mainMenu" class="screen active">
+
+        <div class="menu-content">
+
+            <p class="subtitle">A PHYSICS RESCUE ADVENTURE</p>
+
+            <h1>PENDULUM <span>RESCUE</span></h1>
+
+            <p class="tagline">
+                Swing with purpose. Rescue with precision.
+            </p>
+
+            <div class="menu-buttons">
+
+                <button id="playBtn">PLAY GAME</button>
+
+                <button id="levelsBtn">LEVEL SELECTION</button>
+
+                <button id="howBtn">HOW TO PLAY</button>
+
+                <button id="settingsBtn">SOUND SETTINGS</button>
+
+                <button id="creditsBtn">GAME CREDITS</button>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- LEVEL SELECTION -->
+    <section id="levelMenu" class="screen">
+
+        <div class="panel">
+
+            <button class="back-btn" data-menu="mainMenu">
+                ← BACK
+            </button>
+
+            <h2>Select Your Level</h2>
+
+            <button class="level-choice" data-level="1">
+
+                <span>
+                    <strong>LEVEL 1</strong>
+                    <b>The First Rescue</b>
+                    <small>Learn the pendulum mechanics.</small>
+                </span>
+
+                <span class="level-status">UNLOCKED</span>
+
+            </button>
+
+            <button class="level-choice locked"
+                    id="level2Choice"
+                    data-level="2"
+                    disabled>
+
+                <span>
+                    <strong>LEVEL 2</strong>
+                    <b>The Hazard Rescue</b>
+                    <small>Rescue while avoiding hazards.</small>
+                </span>
+
+                <span class="level-status">LOCKED</span>
+
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- HOW TO PLAY -->
+    <section id="howPanel" class="screen">
+
+        <div class="panel">
+
+            <button class="back-btn" data-menu="mainMenu">
+                ← BACK
+            </button>
+
+            <h2>How to Play</h2>
+
+            <div class="instructions">
+
+                <p><kbd>←</kbd> / <kbd>A</kbd> Swing Left</p>
+
+                <p><kbd>→</kbd> / <kbd>D</kbd> Swing Right</p>
+
+                <p><kbd>SPACE</kbd> Attempt Rescue</p>
+
+                <p><kbd>P</kbd> Pause / Resume</p>
+
+                <p><kbd>R</kbd> Restart Level</p>
+
+                <p>
+                    Control the pendulum platform and align it
+                    accurately with the rescue zones.
+                </p>
+
+                <p>
+                    Collect diamonds, avoid hazards and rescue
+                    everyone before time runs out.
+                </p>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- SOUND SETTINGS -->
+    <section id="settingsPanel" class="screen">
+
+        <div class="panel">
+
+            <button class="back-btn" data-menu="mainMenu">
+                ← BACK
+            </button>
+
+            <h2>Sound Settings</h2>
+
+            <label>
+                Background Music
+
+                <input type="checkbox"
+                       id="musicToggle"
+                       checked>
+            </label>
+
+            <label>
+                Sound Effects
+
+                <input type="checkbox"
+                       id="sfxToggle"
+                       checked>
+            </label>
+
+            <label>
+                Master Volume
+
+                <input type="range"
+                       id="volumeSlider"
+                       min="0"
+                       max="100"
+                       value="45">
+
+                <output id="volumeValue">45%</output>
+
+            </label>
+
+        </div>
+
+    </section>
+
+
+    <!-- GAME CREDITS -->
+    <section id="creditsPanel" class="screen">
+
+        <div class="panel">
+
+            <button class="back-btn" data-menu="mainMenu">
+                ← BACK
+            </button>
+
+            <h2>Game Credits</h2>
+
+            <p>
+                G0425: PENDULUM RESCUE
+            </p>
+
+            <p>
+                Developed by the Pendulum Rescue Project Team.
+            </p>
+
+            <p>
+                Original game visuals and procedural sound effects.
+            </p>
+
+        </div>
+
+    </section>
+
+
+    <!-- GAME HUD -->
+    <section id="gameHud" class="hud hidden">
+
+        <div class="hud-top">
+
+            <div class="hud-item">
+                <small>LEVEL</small>
+                <strong id="hudLevel">1</strong>
+            </div>
+
+            <div class="hud-item">
+                <small>SCORE</small>
+                <strong id="hudScore">0</strong>
+            </div>
+
+            <div class="hud-item">
+                <small>TIME</small>
+                <strong id="hudTime">03:00</strong>
+            </div>
+
+            <div class="hud-item">
+                <small>RESCUES</small>
+                <strong id="hudRescues">0/3</strong>
+            </div>
+
+            <div class="hud-item">
+                <small>DIAMONDS</small>
+                <strong id="hudDiamonds">0</strong>
+            </div>
+
+            <button id="pauseBtn">Ⅱ</button>
+
+            <button id="restartBtn">↻</button>
+
+            <button id="menuBtn">⌂</button>
+
+        </div>
+
+        <div class="hud-bottom">
+
+            <p id="hintText">
+                Use the controls to swing the platform.
+            </p>
+
+            <!-- MOBILE TOUCH CONTROLS -->
+            <div class="touch-controls">
+
+                <button id="touchLeft">◀</button>
+
+                <button id="touchRescue">RESCUE</button>
+
+                <button id="touchRight">▶</button>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- PAUSE SCREEN -->
+    <section id="pausePanel" class="screen">
+
+        <div class="panel">
+
+            <h2>Game Paused</h2>
+
+            <button id="resumeBtn">RESUME</button>
+
+            <button id="pauseRestartBtn">RESTART LEVEL</button>
+
+            <button data-menu="mainMenu">MAIN MENU</button>
+
+        </div>
+
+    </section>
+
+
+    <!-- VICTORY / FAILURE RESULTS -->
+    <section id="resultPanel" class="screen">
+
+        <div class="panel result-card">
+
+            <p id="resultEyebrow">MISSION COMPLETE</p>
+
+            <h2 id="resultTitle">Congratulations!</h2>
+
+            <p id="resultMessage"></p>
+
+            <div class="result-stats">
+
+                <div>
+                    <small>FINAL SCORE</small>
+                    <strong id="resultScore">0</strong>
+                </div>
+
+                <div>
+                    <small>COMPLETION TIME</small>
+                    <strong id="resultTime">00:00</strong>
+                </div>
+
+                <div>
+                    <small>STARS EARNED</small>
+                    <strong id="resultStars">☆☆☆</strong>
+                </div>
+
+                <div>
+                    <small>DIAMONDS</small>
+                    <strong id="resultDiamonds">0</strong>
+                </div>
+
+            </div>
+
+            <div id="resultActions" class="result-actions">
+
+                <!-- Buttons are created by JavaScript -->
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+</div>
+
+<!-- SEPARATE JAVASCRIPT FILE -->
+<script src="game.js"></script>
+
+</body>
+</html>
+
