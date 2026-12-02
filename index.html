@@ -2,255 +2,202 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>G0425 - Pendulum Rescue</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pendulum Rescue - G0425</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-    <header>
-        <h1>⚙️ PENDULUM RESCUE</h1>
-        <p>G0425 | Project Inspection - Phase 1</p>
+  <main class="game-wrapper">
+
+    <header class="top-header">
+      <div>
+        <p class="eyebrow">G0425 • PHYSICS RESCUE GAME</p>
+        <h1>PENDULUM <span>RESCUE</span></h1>
+      </div>
+      <div class="level-badge" id="levelLabel">LEVEL 1</div>
     </header>
 
-    <main>
-        <section class="intro">
-            <h2>Project Analysis</h2>
-            <p>
-                Inspecting the existing Pendulum Rescue game.
-                The original pendulum mechanics must remain unchanged.
-            </p>
-            <button id="inspectBtn">Start Project Inspection</button>
-        </section>
+    <section class="dashboard">
+      <div class="stat">
+        <span class="stat-label">SCORE</span>
+        <strong id="scoreValue">0</strong>
+      </div>
 
-        <section class="report" id="report">
-            <h2>Inspection Report</h2>
-            <div id="reportContent"></div>
-        </section>
+      <div class="stat">
+        <span class="stat-label">LIVES</span>
+        <strong id="livesValue">3</strong>
+      </div>
 
-        <section class="rules">
-            <h2>Core Game Mechanic</h2>
-            <p>
-                A rescue platform hangs from a fixed pivot and swings
-                like a pendulum. The player controls its movement to
-                complete rescue objectives.
+      <div class="stat">
+        <span class="stat-label">RESCUES</span>
+        <strong id="rescueValue">0 / 3</strong>
+      </div>
+
+      <div class="stat">
+        <span class="stat-label">MISSION</span>
+        <strong id="stageLabel">Ready</strong>
+      </div>
+    </section>
+
+    <section class="progress-section">
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+    </section>
+
+    <section class="game-panel">
+
+      <div class="canvas-container">
+        <canvas id="gameCanvas" width="1100" height="560">
+          Your browser does not support HTML canvas.
+        </canvas>
+
+        <div class="game-overlay" id="gameOverlay">
+          <div class="overlay-card">
+            <p class="eyebrow">YOUR MISSION BEGINS</p>
+            <h2 id="overlayTitle">PENDULUM RESCUE</h2>
+            <p id="overlayDescription">
+              Control the swinging rescue platform. Align it with the
+              glowing rescue zone and save the targets.
             </p>
-            <p class="warning">
-                ⚠ Original gameplay mechanics must not be changed.
-            </p>
-        </section>
-    </main>
+            <button id="startButton" class="primary-button">
+              START GAME
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="game-message" id="gameMessage">
+        Welcome to Pendulum Rescue!
+      </div>
+
+    </section>
+
+    <section class="controls-panel">
+      <div class="control-info">
+        <h3>CONTROLS</h3>
+        <p><kbd>←</kbd> / <kbd>A</kbd> Swing left</p>
+        <p><kbd>→</kbd> / <kbd>D</kbd> Swing right</p>
+        <p><kbd>SPACE</kbd> Attempt rescue</p>
+        <p><kbd>P</kbd> Pause</p>
+        <p><kbd>R</kbd> Restart</p>
+      </div>
+
+      <div class="mobile-controls">
+        <button id="leftButton" class="control-button">◀ LEFT</button>
+        <button id="rescueButton" class="rescue-button">RESCUE</button>
+        <button id="rightButton" class="control-button">RIGHT ▶</button>
+      </div>
+
+      <div class="action-buttons">
+        <button id="pauseButton" class="secondary-button">PAUSE</button>
+        <button id="restartButton" class="secondary-button">RESTART</button>
+      </div>
+    </section>
 
     <footer>
-        G0425 | Pendulum Rescue | Phase 1
+      <p>Control the swing. Find the position. Complete the rescue.</p>
     </footer>
 
-    <script src="script.js"></script>
+  </main>
+
+  <script src="game.js"></script>
 </body>
 </html>
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>G0425 - Pendulum Rescue</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pendulum Rescue - G0425</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
+  <main class="game-shell">
     <header class="topbar">
-        <div>
-            <h1>⚙ PENDULUM RESCUE</h1>
-            <p>G0425 | Rescue Mission</p>
-        </div>
-        <div class="phase">PHASE 02 + 03</div>
+      <div>
+        <p class="eyebrow">G0425 • RESCUE MISSION</p>
+        <h1>Pendulum Rescue</h1>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>Score</span><strong id="score">0</strong></div>
+        <div class="stat"><span>Rescues</span><strong id="rescues">0 / 3</strong></div>
+        <div class="stat"><span>Diamonds</span><strong id="diamonds">0</strong></div>
+        <div class="stat"><span>Lives</span><strong id="lives">3</strong></div>
+      </div>
     </header>
 
-    <main>
-        <section class="game-info">
-            <div>
-                <span>MISSION</span>
-                <strong>Rescue Operation</strong>
-            </div>
-            <div>
-                <span>STATUS</span>
-                <strong id="status">Ready</strong>
-            </div>
-            <div>
-                <span>SWING ANGLE</span>
-                <strong id="angle">0°</strong>
-            </div>
-        </section>
+    <section class="level-bar">
+      <div>
+        <span id="levelName">LEVEL 1</span>
+        <strong id="stageName">THE FIRST RESCUE</strong>
+      </div>
+      <div class="progress-track">
+        <div id="progressFill"></div>
+      </div>
+      <span id="stageProgress">Stage 1 of 3</span>
+    </section>
 
-        <section class="game-container">
-            <canvas id="gameCanvas"></canvas>
+    <section class="canvas-wrap">
+      <canvas id="gameCanvas" width="1100" height="560">
+        Your browser does not support HTML canvas.
+      </canvas>
 
-            <div class="instructions">
-                <span>← LEFT</span>
-                <span>RIGHT →</span>
-                <span>SPACE: RESET</span>
-            </div>
-        </section>
+      <div class="overlay" id="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">YOUR MISSION BEGINS</p>
+          <h2 id="overlayTitle">Pendulum Rescue</h2>
+          <p id="overlayText">
+            Control the swinging rescue platform, collect optional diamonds
+            and reach each rescue destination.
+          </p>
+          <button id="startButton" class="primary-btn">Start Game</button>
+        </div>
+      </div>
 
-        <section class="controls">
-            <h2>Rescue Controls</h2>
-            <p>Use the arrow keys to control the pendulum swing.</p>
+      <div class="toast" id="toast"></div>
+    </section>
 
-            <div class="control-buttons">
-                <button id="leftBtn">← Swing Left</button>
-                <button id="resetBtn">↻ Reset</button>
-                <button id="rightBtn">Swing Right →</button>
-            </div>
-        </section>
+    <section class="controls-panel">
+      <div class="control-info">
+        <h3>Controls</h3>
+        <p><kbd>A</kbd> / <kbd>←</kbd> Left swing</p>
+        <p><kbd>D</kbd> / <kbd>→</kbd> Right swing</p>
+        <p><kbd>Space</kbd> Attempt rescue</p>
+      </div>
 
-        <section class="physics-info">
-            <h2>Pendulum Physics</h2>
-            <div class="physics-grid">
-                <div>
-                    <span>Gravity</span>
-                    <strong>Active</strong>
-                </div>
-                <div>
-                    <span>Momentum</span>
-                    <strong>Active</strong>
-                </div>
-                <div>
-                    <span>Damping</span>
-                    <strong>Active</strong>
-                </div>
-                <div>
-                    <span>Fixed Pivot</span>
-                    <strong>Enabled</strong>
-                </div>
-            </div>
-        </section>
-    </main>
+      <div class="control-buttons">
+        <button id="leftButton" class="control-btn">◀ Left Swing</button>
+        <button id="rightButton" class="control-btn">Right Swing ▶</button>
+        <button id="rescueButton" class="rescue-btn">Attempt Rescue</button>
+      </div>
+
+      <div class="utility-buttons">
+        <button id="pauseButton" class="secondary-btn">Pause</button>
+        <button id="restartButton" class="secondary-btn">Restart</button>
+      </div>
+    </section>
+
+    <section class="message-panel">
+      <div>
+        <span class="message-label">MISSION GUIDE</span>
+        <p id="instruction">Press Start Game to begin your first rescue.</p>
+      </div>
+      <div class="level-actions">
+        <button id="levelOneButton" class="level-btn active">Level 1</button>
+        <button id="levelTwoButton" class="level-btn">Level 2</button>
+      </div>
+    </section>
 
     <footer>
-        G0425 | Pendulum Rescue | Physics Environment
+      <p>G0425 • Pendulum Rescue • Swing carefully. Rescue successfully.</p>
     </footer>
+  </main>
 
-    <script src="script.js"></script>
+  <script src="game.js"></script>
 </body>
 </html>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>G0425 - Pendulum Rescue</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-
-<header class="topbar">
-    <div>
-        <h1>⚙ PENDULUM RESCUE</h1>
-        <p>G0425 | Rescue Mission</p>
-    </div>
-    <span class="phase">PHASE 04–06</span>
-</header>
-
-<main>
-
-    <section class="game-info">
-        <div>
-            <span>MISSION</span>
-            <strong>Rescue Operation</strong>
-        </div>
-        <div>
-            <span>SCORE</span>
-            <strong id="score">0</strong>
-        </div>
-        <div>
-            <span>SWING ANGLE</span>
-            <strong id="angle">0°</strong>
-        </div>
-        <div>
-            <span>STATUS</span>
-            <strong id="status">Ready</strong>
-        </div>
-    </section>
-
-    <section class="game-container">
-        <canvas id="gameCanvas"></canvas>
-
-        <div id="pauseOverlay" class="overlay hidden">
-            <div>
-                <h2>GAME PAUSED</h2>
-                <p>Press P or Resume to continue.</p>
-                <button id="resumeBtn">Resume</button>
-            </div>
-        </div>
-
-        <div id="successOverlay" class="overlay hidden">
-            <div>
-                <h2>🎉 RESCUE SUCCESSFUL!</h2>
-                <p id="rewardText">+100 POINTS</p>
-                <button id="continueBtn">Continue Playing</button>
-            </div>
-        </div>
-    </section>
-
-    <section class="controls">
-        <h2>Game Controls</h2>
-
-        <div class="key-list">
-            <div><kbd>←</kbd> / <kbd>A</kbd> Swing Left</div>
-            <div><kbd>→</kbd> / <kbd>D</kbd> Swing Right</div>
-            <div><kbd>SPACE</kbd> Attempt Rescue</div>
-            <div><kbd>P</kbd> Pause / Resume</div>
-            <div><kbd>R</kbd> Restart Level</div>
-        </div>
-
-        <p class="hint">
-            Position the swinging platform inside the glowing rescue zone.
-            Press SPACE when correctly aligned.
-        </p>
-
-        <div class="control-buttons">
-            <button id="leftBtn">← Swing Left</button>
-            <button id="pauseBtn">Ⅱ Pause</button>
-            <button id="rightBtn">Swing Right →</button>
-        </div>
-
-        <button id="resetBtn" class="reset-button">
-            ↻ Restart Level
-        </button>
-    </section>
-
-    <section class="physics-info">
-        <h2>Rescue System</h2>
-
-        <div class="physics-grid">
-            <div>
-                <span>Pendulum</span>
-                <strong>Active</strong>
-            </div>
-            <div>
-                <span>Target Alignment</span>
-                <strong id="alignment">Searching</strong>
-            </div>
-            <div>
-                <span>Rescues</span>
-                <strong id="rescues">0</strong>
-            </div>
-            <div>
-                <span>Physics</span>
-                <strong>Enabled</strong>
-            </div>
-        </div>
-    </section>
-
-</main>
-
-<footer>G0425 | Pendulum Rescue | Phases 04–06</footer>
-
-<script src="script.js"></script>
-</body>
-</html>
-<canvas id="gameCanvas"></canvas>
-<script src="script.js"></script>
