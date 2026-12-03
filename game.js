@@ -1769,7 +1769,7 @@ document.dispatchEvent(
     startSelectedLevel(selected);
   });
 
-  /* TIMER EXPIRED */
+ 
   document.addEventListener("pr:time-up", () => {
     loseGame("Time has expired. Try the level again.");
   });
