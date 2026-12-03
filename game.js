@@ -736,7 +736,8 @@ initializeGame();
     }));
   }
 
-  
+  /*
+    Call this from your existing rescue collision code.
     accuracy must be between 0 and 1.
     Example:
     PendulumRescueAddon.rescue("target-1", 0.95, true);
