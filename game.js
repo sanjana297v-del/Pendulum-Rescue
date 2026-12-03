@@ -1829,5 +1829,5 @@ document.dispatchEvent(
     })
   };
 })();
-document.dispatchEvent(new Event("pr:all-rescues-complete"));
+document.dispatchEvent(new Event("pr:all-rescues-complete"))
 
