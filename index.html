@@ -463,6 +463,45 @@
         type="button" aria-label="Mute or unmute sound">
   🔊
 </button>
+<!-- PAUSE OVERLAY -->
+<section id="prPauseScreen" class="pr-screen pr-hidden">
+  <div class="pr-menu-card">
+    <h2>GAME PAUSED</h2>
+    <p>Your rescue mission is waiting.</p>
+    <button id="prResumeButton" class="pr-menu-primary">RESUME</button>
+    <button id="prPauseRestart" class="pr-menu-secondary">RESTART LEVEL</button>
+    <button id="prPauseMenu" class="pr-menu-secondary">MAIN MENU</button>
+  </div>
+</section>
 
+<!-- WIN SCREEN -->
+<section id="prWinScreen" class="pr-screen pr-hidden">
+  <div class="pr-menu-card">
+    <div class="pr-menu-emblem">🏆</div>
+    <h2>RESCUE COMPLETE!</h2>
+    <p id="prWinLevel">Level completed!</p>
+    <p id="prWinRescues">All rescue objectives completed.</p>
+    <h2 id="prWinScore">Score: 0</h2>
+    <button id="prWinContinue" class="pr-menu-primary">CONTINUE</button>
+    <button id="prWinMenu" class="pr-menu-secondary">MAIN MENU</button>
+  </div>
+</section>
+
+<!-- LOSE SCREEN -->
+<section id="prLoseScreen" class="pr-screen pr-hidden">
+  <div class="pr-menu-card">
+    <div class="pr-menu-emblem">⏱️</div>
+    <h2>MISSION FAILED</h2>
+    <p id="prLoseReason">Time has run out.</p>
+    <h2 id="prLoseScore">Score: 0</h2>
+    <button id="prLoseRetry" class="pr-menu-primary">RETRY LEVEL</button>
+    <button id="prLoseMenu" class="pr-menu-secondary">MAIN MENU</button>
+  </div>
+</section>
+
+<!-- PAUSE CONTROL -->
+<button id="prPauseGameButton" type="button" class="pr-pause-game-button">
+  ⏸ PAUSE
+</button>
 
 

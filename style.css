@@ -1403,3 +1403,176 @@ button {
     font-size: 30px;
   }
 }
+/* PAUSE, WIN AND LOSE SCREENS */
+.pr-hidden {
+  display: none !important;
+}
+
+#prPauseScreen,
+#prWinScreen,
+#prLoseScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(5, 12, 25, 0.88);
+  backdrop-filter: blur(8px);
+}
+
+#prPauseScreen.pr-hidden,
+#prWinScreen.pr-hidden,
+#prLoseScreen.pr-hidden {
+  display: none !important;
+}
+
+#prPauseScreen .pr-menu-card,
+#prWinScreen .pr-menu-card,
+#prLoseScreen .pr-menu-card {
+  width: min(440px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  text-align: center;
+}
+
+#prPauseScreen h2,
+#prWinScreen h2,
+#prLoseScreen h2 {
+  margin: 12px 0;
+  color: #f5d58a;
+}
+
+#prPauseScreen p,
+#prWinScreen p,
+#prLoseScreen p {
+  color: #e8eaf0;
+  line-height: 1.6;
+}
+
+.pr-pause-game-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 100;
+  min-width: 90px;
+  min-height: 42px;
+  border: 1px solid #d9b66c;
+  border-radius: 10px;
+  background: #18283d;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pr-pause-game-button:hover {
+  background: #314866;
+}
+
+#prPauseScreen button,
+#prWinScreen button,
+#prLoseScreen button {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 10px;
+}
+
+/* RESPONSIVE GAME LAYOUT */
+#gameWorld {
+  width: 100%;
+  max-width: 1100px;
+  margin-inline: auto;
+  overflow: hidden;
+  position: relative;
+  box-sizing: border-box;
+  touch-action: manipulation;
+}
+
+#gameWorld *,
+.pr-screen * {
+  box-sizing: border-box;
+}
+
+.pr-game-info,
+.pr-extra-hud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.pr-info-card,
+.pr-extra-card {
+  min-width: 90px;
+  flex: 1 1 90px;
+}
+
+.pr-extra-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pr-extra-controls button,
+#leftBtn,
+#rightBtn {
+  min-width: 48px;
+  min-height: 48px;
+  touch-action: manipulation;
+}
+
+@media (max-width: 768px) {
+  #gameWorld {
+    width: 100%;
+    min-height: 420px;
+  }
+
+  .pr-menu-card {
+    padding: 22px;
+  }
+
+  .pr-game-info {
+    gap: 6px;
+  }
+
+  .pr-info-card {
+    min-width: 75px;
+    padding: 8px;
+  }
+
+  #leftBtn,
+  #rightBtn {
+    min-width: 58px;
+    min-height: 54px;
+  }
+}
+
+@media (max-width: 480px) {
+  #gameWorld {
+    min-height: 380px;
+  }
+
+  .pr-menu-card h1 {
+    font-size: clamp(25px, 8vw, 38px);
+  }
+
+  .pr-menu-card {
+    padding: 18px;
+  }
+
+  .pr-extra-controls {
+    flex-direction: column;
+  }
+
+  .pr-extra-controls button {
+    width: 100%;
+  }
+
+  .pr-pause-game-button {
+    top: 6px;
+    right: 6px;
+    min-width: 76px;
+    min-height: 42px;
+  }
+}

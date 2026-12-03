@@ -1570,4 +1570,264 @@ document.dispatchEvent(
 document.dispatchEvent(
   new CustomEvent("pr:power-collected")
 );
+/* ==========================================
+   PENDULUM RESCUE - FINAL STATE CONTROLLER
+   Connects pause, resume, win and lose
+========================================== */
+
+(() => {
+  "use strict";
+
+  const addon = window.PendulumRescueAddon;
+  const extras = window.PendulumRescueExtras;
+  const presentation = window.PendulumRescuePresentation;
+
+  if (!addon || !extras) {
+    console.error("Pendulum Rescue: Previous add-ons are missing.");
+    return;
+  }
+
+  const $ = id => document.getElementById(id);
+
+  const screens = [
+    "prPauseScreen",
+    "prWinScreen",
+    "prLoseScreen"
+  ];
+
+  let currentLevel = 1;
+  let gameState = "menu";
+  let transitionLocked = false;
+
+  function showScreen(id) {
+    screens.forEach(screenId => {
+      const element = $(screenId);
+      if (element) element.classList.add("pr-hidden");
+    });
+
+    const screen = $(id);
+    if (screen) screen.classList.remove("pr-hidden");
+  }
+
+  function getGameState() {
+    return typeof addon.getState === "function"
+      ? addon.getState()
+      : {};
+  }
+
+  function stopGameplay() {
+    addon.pauseTimer?.();
+    extras.pause?.();
+
+    document.dispatchEvent(new Event("pr:game-pause"));
+  }
+
+  function startGameplay() {
+    addon.resumeTimer?.();
+    extras.resume?.();
+
+    document.dispatchEvent(new Event("pr:game-resume"));
+  }
+
+  function pauseGame() {
+    if (gameState !== "playing") return;
+
+    gameState = "paused";
+    stopGameplay();
+    showScreen("prPauseScreen");
+  }
+
+  function resumeGame() {
+    if (gameState !== "paused") return;
+
+    gameState = "playing";
+    showScreen("__none__");
+    startGameplay();
+  }
+
+  function restartGame() {
+    transitionLocked = false;
+    gameState = "playing";
+
+    showScreen("__none__");
+
+    addon.startLevel(currentLevel);
+    extras.restart?.();
+
+    document.dispatchEvent(new Event("pr:game-start"));
+    startGameplay();
+  }
+
+  function returnToMenu() {
+    gameState = "menu";
+    transitionLocked = false;
+
+    addon.stopTimer?.();
+    extras.stop?.();
+
+    document.dispatchEvent(new Event("pr:return-to-menu"));
+
+    screens.forEach(id => {
+      const element = $(id);
+      if (element) element.classList.add("pr-hidden");
+    });
+
+    $("prMainMenuScreen")?.classList.remove("pr-hidden");
+    $("prInstructionsScreen")?.classList.add("pr-hidden");
+  }
+
+  function winGame() {
+    if (gameState !== "playing" || transitionLocked) return;
+
+    transitionLocked = true;
+    gameState = "won";
+
+    stopGameplay();
+    addon.stopTimer?.();
+    extras.stop?.();
+
+    const state = getGameState();
+
+    $("prWinLevel").textContent =
+      `Level ${currentLevel} completed!`;
+
+    $("prWinRescues").textContent =
+      `${state.rescued ?? 0} rescue objectives completed.`;
+
+    $("prWinScore").textContent =
+      `Final Score: ${state.score ?? 0}`;
+
+    showScreen("prWinScreen");
+
+    document.dispatchEvent(new Event("pr:game-end"));
+  }
+
+  function loseGame(reason = "The rescue mission has ended.") {
+    if (gameState !== "playing" || transitionLocked) return;
+
+    transitionLocked = true;
+    gameState = "lost";
+
+    stopGameplay();
+    addon.stopTimer?.();
+    extras.stop?.();
+
+    const state = getGameState();
+
+    $("prLoseReason").textContent = reason;
+    $("prLoseScore").textContent =
+      `Final Score: ${state.score ?? 0}`;
+
+    showScreen("prLoseScreen");
+
+    document.dispatchEvent(new Event("pr:game-end"));
+  }
+
+  function startSelectedLevel(level) {
+    currentLevel = Number(level) === 2 ? 2 : 1;
+    transitionLocked = false;
+    gameState = "playing";
+
+    screens.forEach(id => {
+      $(id)?.classList.add("pr-hidden");
+    });
+
+    addon.startLevel(currentLevel);
+    extras.start(currentLevel);
+
+    document.dispatchEvent(new Event("pr:game-start"));
+    startGameplay();
+  }
+
+  /* BUTTON CONNECTIONS */
+
+  $("prPauseGameButton")?.addEventListener("click", pauseGame);
+  $("prResumeButton")?.addEventListener("click", resumeGame);
+
+  $("prPauseRestart")?.addEventListener("click", restartGame);
+  $("prLoseRetry")?.addEventListener("click", restartGame);
+
+  $("prPauseMenu")?.addEventListener("click", returnToMenu);
+  $("prLoseMenu")?.addEventListener("click", returnToMenu);
+  $("prWinMenu")?.addEventListener("click", returnToMenu);
+
+  $("prWinContinue")?.addEventListener("click", () => {
+    if (currentLevel === 1) {
+      startSelectedLevel(2);
+    } else {
+      returnToMenu();
+    }
+  });
+
+  /* MAIN MENU PLAY BUTTON */
+  $("prPlayButton")?.addEventListener("click", event => {
+    event.stopImmediatePropagation();
+
+    const selected = $("prLevelSelect")?.value || "1";
+    presentation?.sound?.("start");
+
+    startSelectedLevel(selected);
+  });
+
+  /* TIMER EXPIRED */
+  document.addEventListener("pr:time-up", () => {
+    loseGame("Time has expired. Try the level again.");
+  });
+
+  /* FAILURE CONDITION */
+  document.addEventListener("pr:game-failed", event => {
+    loseGame(event.detail?.reason || "The rescue mission failed.");
+  });
+
+  /* ALL RESCUES COMPLETED */
+  document.addEventListener("pr:all-rescues-complete", winGame);
+
+  /* LEVEL COMPLETED */
+  document.addEventListener("pr:level-complete", () => {
+    winGame();
+  });
+
+  /* KEEP GAME PAUSED WHEN A SCREEN IS OPEN */
+  document.addEventListener("pr:game-end", () => {
+    addon.stopTimer?.();
+    extras.stop?.();
+  });
+
+  /* KEYBOARD PAUSE */
+  document.addEventListener("keydown", event => {
+    if (event.code !== "Escape") return;
+
+    if (gameState === "playing") {
+      pauseGame();
+    } else if (gameState === "paused") {
+      resumeGame();
+    }
+  });
+
+  /* CONNECT EXISTING RESTART BUTTON */
+  $("restartBtn")?.addEventListener("click", () => {
+    if (gameState === "playing" || gameState === "paused") {
+      restartGame();
+    }
+  });
+
+  /* INITIAL STATE */
+  screens.forEach(id => $(id)?.classList.add("pr-hidden"));
+
+  window.PendulumRescueFinal = {
+    pause: pauseGame,
+    resume: resumeGame,
+    restart: restartGame,
+    win: winGame,
+    lose: loseGame,
+    startLevel: startSelectedLevel,
+    returnToMenu,
+    getState: () => ({
+      state: gameState,
+      level: currentLevel,
+      score: getGameState().score ?? 0
+    })
+  };
+})();
+document.dispatchEvent(new Event("pr:all-rescues-complete"));
 
