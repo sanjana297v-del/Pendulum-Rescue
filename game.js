@@ -1759,7 +1759,7 @@ document.dispatchEvent(
     }
   });
 
-  /* MAIN MENU PLAY BUTTON */
+  
   $("prPlayButton")?.addEventListener("click", event => {
     event.stopImmediatePropagation();
 
