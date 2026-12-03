@@ -374,5 +374,95 @@
 
 <div id="prExtraMessage" class="pr-extra-message" aria-live="polite"></div>
 
+<!-- PENDULUM RESCUE MAIN MENU -->
+<section id="prMainMenuScreen" class="pr-screen">
+  <div class="pr-menu-card">
+    <div class="pr-menu-emblem">⚓</div>
+    <p class="pr-menu-subtitle">A PHYSICS RESCUE ADVENTURE</p>
+    <h1>PENDULUM <span>RESCUE</span></h1>
+    <p class="pr-menu-description">
+      Master the swing. Navigate obstacles. Rescue everyone.
+    </p>
+
+    <label for="prLevelSelect">SELECT LEVEL</label>
+    <select id="prLevelSelect">
+      <option value="1">Level 1 — Tutorial</option>
+      <option value="2">Level 2 — Hazard Challenge</option>
+    </select>
+
+    <button id="prPlayButton" class="pr-menu-primary">
+      PLAY GAME
+    </button>
+    <button id="prHowButton" class="pr-menu-secondary">
+      HOW TO PLAY
+    </button>
+    <button id="prSoundButton" class="pr-menu-secondary">
+      SOUND: ON
+    </button>
+
+    <p class="pr-credits">Created with creativity and physics.</p>
+  </div>
+</section>
+
+<!-- INSTRUCTIONS SCREEN -->
+<section id="prInstructionsScreen" class="pr-screen pr-hidden">
+  <div class="pr-menu-card pr-instructions-card">
+    <h2>HOW TO PLAY</h2>
+
+    <div class="pr-instruction-item">
+      <span>01</span>
+      <div>
+        <strong>THE PENDULUM</strong>
+        <p>Your rescue platform hangs from a fixed pivot and swings naturally.</p>
+      </div>
+    </div>
+
+    <div class="pr-instruction-item">
+      <span>02</span>
+      <div>
+        <strong>CONTROL THE SWING</strong>
+        <p>Use your existing left and right controls to guide the platform.</p>
+      </div>
+    </div>
+
+    <div class="pr-instruction-item">
+      <span>03</span>
+      <div>
+        <strong>RESCUE TARGETS</strong>
+        <p>Position the platform accurately and stabilize it to rescue targets.</p>
+      </div>
+    </div>
+
+    <div class="pr-instruction-item">
+      <span>04</span>
+      <div>
+        <strong>AVOID HAZARDS</strong>
+        <p>In Level 2, watch the moving obstacles and choose your timing.</p>
+      </div>
+    </div>
+
+    <div class="pr-instruction-item">
+      <span>05</span>
+      <div>
+        <strong>COLLECT POWER-UPS</strong>
+        <p>Optional power-ups can improve precision, time and rescue rewards.</p>
+      </div>
+    </div>
+
+    <button id="prBackButton" class="pr-menu-primary">
+      BACK TO MENU
+    </button>
+  </div>
+</section>
+
+<!-- VISUAL EFFECTS CANVAS -->
+<canvas id="prEffectsCanvas" aria-hidden="true"></canvas>
+
+<!-- AUDIO CONTROL -->
+<button id="prMuteButton" class="pr-mute-button"
+        type="button" aria-label="Mute or unmute sound">
+  🔊
+</button>
+
 
 

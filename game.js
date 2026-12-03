@@ -1264,4 +1264,310 @@ initializeGame();
   startExtension(getState().level);
 })();
 
+/* ===========================================
+   PENDULUM RESCUE — MENU, AUDIO & EFFECTS
+   Append-only visual extension
+   =========================================== */
+
+(() => {
+  "use strict";
+
+  const get = id => document.getElementById(id);
+
+  const menu = get("prMainMenuScreen");
+  const instructions = get("prInstructionsScreen");
+  const levelSelect = get("prLevelSelect");
+  const playButton = get("prPlayButton");
+  const howButton = get("prHowButton");
+  const backButton = get("prBackButton");
+  const soundButton = get("prSoundButton");
+  const muteButton = get("prMuteButton");
+  const canvas = get("prEffectsCanvas");
+
+  const addon = window.PendulumRescueAddon;
+  const extras = window.PendulumRescueExtras;
+
+  if (
+    !menu || !instructions || !levelSelect ||
+    !playButton || !howButton || !backButton ||
+    !soundButton || !muteButton || !canvas ||
+    !addon || !extras
+  ) {
+    console.error("Menu extension: Missing HTML elements or game add-ons.");
+    return;
+  }
+
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    console.error("Menu extension: Canvas context unavailable.");
+    return;
+  }
+
+  let soundEnabled = true;
+  let audioContext = null;
+  let particles = [];
+  let particleFrame = null;
+  let playing = false;
+
+  function resizeCanvas() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.round(window.innerWidth * ratio);
+    canvas.height = Math.round(window.innerHeight * ratio);
+
+    canvas.style.width = `${window.innerWidth}px`;
+    canvas.style.height = `${window.innerHeight}px`;
+
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  function showMenu() {
+    menu.classList.remove("pr-hidden");
+    instructions.classList.add("pr-hidden");
+    playing = false;
+  }
+
+  function showInstructions() {
+    menu.classList.add("pr-hidden");
+    instructions.classList.remove("pr-hidden");
+  }
+
+  function startAudio() {
+    if (!soundEnabled) return;
+
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    if (!AudioContextClass) return;
+
+    if (!audioContext) {
+      audioContext = new AudioContextClass();
+    }
+
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+  }
+
+  function playTone(frequency, duration, type = "sine", volume = 0.04) {
+    if (!soundEnabled || !audioContext) return;
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(
+      frequency,
+      audioContext.currentTime
+    );
+
+    gain.gain.setValueAtTime(volume, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      audioContext.currentTime + duration
+    );
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + duration);
+  }
+
+  const sounds = {
+    swing() {
+      playTone(170, 0.09, "sine", 0.012);
+    },
+    rescue() {
+      playTone(550, 0.12);
+      setTimeout(() => playTone(780, 0.2), 100);
+    },
+    collision() {
+      playTone(110, 0.18, "triangle", 0.06);
+    },
+    power() {
+      playTone(620, 0.1);
+      setTimeout(() => playTone(880, 0.18), 90);
+    },
+    complete() {
+      playTone(520, 0.15);
+      setTimeout(() => playTone(660, 0.15), 150);
+      setTimeout(() => playTone(820, 0.3), 300);
+    },
+    lose() {
+      playTone(250, 0.35, "triangle", 0.05);
+    }
+  };
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+
+    soundButton.textContent =
+      `SOUND: ${soundEnabled ? "ON" : "OFF"}`;
+
+    muteButton.textContent = soundEnabled ? "🔊" : "🔇";
+
+    if (soundEnabled) startAudio();
+  }
+
+  function playGame() {
+    const selectedLevel = Number(levelSelect.value);
+
+    if (selectedLevel !== 1 && selectedLevel !== 2) return;
+
+    // Audio starts only after this player click.
+    startAudio();
+
+    menu.classList.add("pr-hidden");
+    instructions.classList.add("pr-hidden");
+
+    playing = true;
+
+    addon.startLevel(selectedLevel);
+    extras.start(selectedLevel);
+
+    document.dispatchEvent(new Event("pr:game-start"));
+
+    playTone(440, 0.12);
+  }
+
+  playButton.addEventListener("click", playGame);
+  howButton.addEventListener("click", showInstructions);
+  backButton.addEventListener("click", showMenu);
+  soundButton.addEventListener("click", toggleSound);
+  muteButton.addEventListener("click", toggleSound);
+
+  /* PARTICLE SYSTEM */
+
+  function createParticles(x, y, amount = 18) {
+    for (let i = 0; i < amount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 35 + Math.random() * 100;
+
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.65 + Math.random() * 0.35,
+        maxLife: 1,
+        radius: 2 + Math.random() * 3
+      });
+    }
+
+    if (particleFrame === null) {
+      particleFrame = requestAnimationFrame(drawParticles);
+    }
+  }
+
+  let lastParticleTime = 0;
+
+  function drawParticles(timestamp) {
+    if (!lastParticleTime) lastParticleTime = timestamp;
+
+    const delta = Math.min((timestamp - lastParticleTime) / 1000, 0.04);
+    lastParticleTime = timestamp;
+
+    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    particles = particles.filter(particle => particle.life > 0);
+
+    particles.forEach(particle => {
+      particle.x += particle.vx * delta;
+      particle.y += particle.vy * delta;
+      particle.vy += 65 * delta;
+      particle.life -= delta;
+
+      context.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+      context.fillStyle = "#ffe19a";
+      context.beginPath();
+      context.arc(
+        particle.x,
+        particle.y,
+        particle.radius,
+        0,
+        Math.PI * 2
+      );
+      context.fill();
+    });
+
+    context.globalAlpha = 1;
+
+    if (particles.length > 0) {
+      particleFrame = requestAnimationFrame(drawParticles);
+    } else {
+      context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      particleFrame = null;
+      lastParticleTime = 0;
+    }
+  }
+
+  function burstAtGameCenter(amount) {
+    const world = get("gameWorld");
+
+    if (!world) return;
+
+    const rect = world.getBoundingClientRect();
+
+    createParticles(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+      amount
+    );
+  }
+
+  /* SOUND AND EFFECT EVENT CONNECTIONS */
+
+  document.addEventListener("pr:target-rescued", () => {
+    sounds.rescue();
+    burstAtGameCenter(18);
+  });
+
+  document.addEventListener("pr:hazard-hit", () => {
+    sounds.collision();
+    burstAtGameCenter(8);
+  });
+
+  document.addEventListener("pr:power-collected", () => {
+    sounds.power();
+    burstAtGameCenter(12);
+  });
+
+  document.addEventListener("pr:level-complete", () => {
+    sounds.complete();
+    burstAtGameCenter(35);
+  });
+
+  document.addEventListener("pr:time-up", () => {
+    sounds.lose();
+  });
+
+  document.addEventListener("pr:game-end", () => {
+    playing = false;
+  });
+
+  document.addEventListener("pr:return-to-menu", showMenu);
+
+  // Keep the menu visible until the player chooses Play.
+  showMenu();
+
+  window.PendulumRescuePresentation = {
+    sound: sounds,
+    particles: createParticles,
+    showMenu,
+    showInstructions,
+    toggleSound
+  };
+
+})();
+document.dispatchEvent(
+  new CustomEvent("pr:target-rescued")
+);
+document.dispatchEvent(
+  new CustomEvent("pr:power-collected")
+);
 
