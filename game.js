@@ -1811,7 +1811,6 @@ document.dispatchEvent(
     }
   });
 
-  /* INITIAL STATE */
   screens.forEach(id => $(id)?.classList.add("pr-hidden"));
 
   window.PendulumRescueFinal = {
