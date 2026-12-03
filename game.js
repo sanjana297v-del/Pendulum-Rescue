@@ -1520,7 +1520,7 @@ initializeGame();
     );
   }
 
-  /* SOUND AND EFFECT EVENT CONNECTIONS */
+  
 
   document.addEventListener("pr:target-rescued", () => {
     sounds.rescue();
@@ -1552,7 +1552,7 @@ initializeGame();
 
   document.addEventListener("pr:return-to-menu", showMenu);
 
-  // Keep the menu visible until the player chooses Play.
+  
   showMenu();
 
   window.PendulumRescuePresentation = {
