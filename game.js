@@ -509,4 +509,759 @@ window.addEventListener("resize", resizeGame);
 
 initializeGame();
 
+/* ==========================================
+   PENDULUM RESCUE — CONNECTED GAME ADD-ON
+   Scoring, timer, rescue checks and tutorial
+   ========================================== */
+
+(() => {
+  "use strict";
+
+  const PR = {
+    score: 0,
+    level: 1,
+    rescued: 0,
+    timeLeft: 90,
+    timerId: null,
+    lastTick: 0,
+    paused: true,
+    ended: false,
+    scoredTargets: new Set(),
+    rescueStart: 0,
+    tutorialStep: 0,
+
+    levelSettings: {
+      1: { time: 90, targets: 2 },
+      2: { time: 75, targets: 3 }
+    },
+
+    tutorial: [
+      ["Pendulum movement", "Watch how the platform swings from its fixed pivot."],
+      ["Swing control", "Use your existing left and right controls to move the platform."],
+      ["Target positioning", "Guide the platform towards the rescue target."],
+      ["Accurate collision", "Slow down and position the platform carefully."],
+      ["Successful rescue", "Hold the platform in position to complete the rescue."]
+    ]
+  };
+
+  const prElement = id => document.getElementById(id);
+
+  const prUI = {
+    timer: prElement("prTimer"),
+    score: prElement("prScore"),
+    rescues: prElement("prRescues"),
+    popup: prElement("prScorePopup"),
+    tutorialTitle: prElement("prTutorialTitle"),
+    tutorialText: prElement("prTutorialText"),
+    tutorialStep: prElement("prTutorialStep"),
+    message: prElement("prLevelMessage")
+  };
+
+  if (Object.values(prUI).some(element => !element)) {
+    console.error("Pendulum Rescue add-on: Missing PR HTML elements.");
+    return;
+  }
+
+  function prRender() {
+    const minutes = Math.floor(PR.timeLeft / 60);
+    const seconds = Math.floor(PR.timeLeft % 60);
+
+    prUI.timer.textContent =
+      `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+    prUI.timer.classList.toggle("pr-warning", PR.timeLeft <= 15);
+    prUI.score.textContent = PR.score;
+    prUI.rescues.textContent =
+      `${PR.rescued} / ${PR.levelSettings[PR.level].targets}`;
+  }
+
+  function prAward(points, reason) {
+    PR.score += points;
+    prUI.score.textContent = PR.score;
+
+    prUI.score.classList.remove("pr-pop");
+    void prUI.score.offsetWidth;
+    prUI.score.classList.add("pr-pop");
+
+    prUI.popup.textContent = `+${points}`;
+    prUI.popup.classList.remove("pr-popup-animation");
+    void prUI.popup.offsetWidth;
+    prUI.popup.classList.add("pr-popup-animation");
+
+    prUI.message.textContent = `${reason} +${points} points`;
+  }
+
+  function prStartTimer() {
+    prStopTimer();
+
+    PR.paused = false;
+    PR.ended = false;
+    PR.lastTick = performance.now();
+
+    PR.timerId = setInterval(() => {
+      if (PR.paused || PR.ended) return;
+
+      const now = performance.now();
+      const elapsed = (now - PR.lastTick) / 1000;
+      PR.lastTick = now;
+
+      PR.timeLeft = Math.max(0, PR.timeLeft - elapsed);
+      prRender();
+
+      if (PR.timeLeft <= 0) {
+        prStopTimer();
+        PR.ended = true;
+        PR.paused = true;
+        prUI.message.textContent = "Time is up! Level failed.";
+
+        document.dispatchEvent(new CustomEvent("pr:time-up", {
+          detail: { level: PR.level, score: PR.score }
+        }));
+      }
+    }, 100);
+  }
+
+  function prStopTimer() {
+    if (PR.timerId !== null) {
+      clearInterval(PR.timerId);
+      PR.timerId = null;
+    }
+  }
+
+  function prPauseTimer() {
+    if (PR.ended || PR.paused) return;
+
+    PR.paused = true;
+    prStopTimer();
+  }
+
+  function prResumeTimer() {
+    if (PR.ended || !PR.paused || PR.timeLeft <= 0) return;
+
+    prStartTimer();
+  }
+
+  function prStartLevel(level) {
+    if (!PR.levelSettings[level]) return;
+
+    PR.level = level;
+    PR.rescued = 0;
+    PR.scoredTargets.clear();
+    PR.timeLeft = PR.levelSettings[level].time;
+    PR.ended = false;
+    PR.paused = true;
+
+    prStopTimer();
+    prRender();
+
+    if (level === 1) {
+      PR.tutorialStep = 0;
+      prShowTutorial();
+    } else {
+      prUI.message.textContent = "Level 2 — Complete all rescues!";
+    }
+  }
+
+  function prShowTutorial() {
+    const step = PR.tutorial[PR.tutorialStep];
+    if (!step) return;
+
+    prUI.tutorialTitle.textContent = step[0];
+    prUI.tutorialText.textContent = step[1];
+    prUI.tutorialStep.textContent =
+      `Step ${PR.tutorialStep + 1} of ${PR.tutorial.length}`;
+  }
+
+  function prNextTutorialStep() {
+    if (PR.level !== 1 || PR.tutorialStep >= PR.tutorial.length - 1) {
+      return;
+    }
+
+    PR.tutorialStep++;
+    prShowTutorial();
+  }
+
+  function prRegisterRescue(targetId, accuracy, efficiency) {
+    if (PR.paused || PR.ended) return false;
+
+    const key = `${PR.level}-${targetId}`;
+
+    if (PR.scoredTargets.has(key)) return false;
+
+    PR.scoredTargets.add(key);
+    PR.rescued++;
+
+    prAward(100, "Successful rescue!");
+
+    if (accuracy >= 0.85) {
+      prAward(25, "Precision bonus!");
+    }
+
+    if (efficiency) {
+      prAward(20, "Efficiency bonus!");
+    }
+
+    prRender();
+
+    if (PR.level === 1) {
+      prNextTutorialStep();
+    }
+
+    if (PR.rescued >= PR.levelSettings[PR.level].targets) {
+      prCompleteLevel();
+    }
+
+    return true;
+  }
+
+  function prCompleteLevel() {
+    if (PR.ended) return;
+
+    PR.ended = true;
+    PR.paused = true;
+    prStopTimer();
+
+    const bonus = Math.floor(PR.timeLeft) * 2;
+    prAward(bonus, "Level completion time bonus!");
+
+    prUI.message.textContent =
+      `Level ${PR.level} completed! Score: ${PR.score}`;
+
+    document.dispatchEvent(new CustomEvent("pr:level-complete", {
+      detail: {
+        level: PR.level,
+        score: PR.score,
+        nextLevel: PR.level < 2 ? PR.level + 1 : null
+      }
+    }));
+  }
+
+  /*
+    Call this from your existing rescue collision code.
+    accuracy must be between 0 and 1.
+    Example:
+    PendulumRescueAddon.rescue("target-1", 0.95, true);
+  */
+
+  window.PendulumRescueAddon = {
+    startLevel: prStartLevel,
+    startTimer: prStartTimer,
+    pauseTimer: prPauseTimer,
+    resumeTimer: prResumeTimer,
+    stopTimer: prStopTimer,
+    rescue: prRegisterRescue,
+    completeLevel: prCompleteLevel,
+    nextTutorialStep: prNextTutorialStep,
+    getState: () => ({
+      score: PR.score,
+      level: PR.level,
+      rescued: PR.rescued,
+      timeLeft: PR.timeLeft,
+      paused: PR.paused,
+      ended: PR.ended
+    })
+  };
+
+  prStartLevel(1);
+
+  document.addEventListener("pr:game-start", prStartTimer);
+  document.addEventListener("pr:game-pause", prPauseTimer);
+  document.addEventListener("pr:game-resume", prResumeTimer);
+  document.addEventListener("pr:game-end", () => {
+    PR.ended = true;
+    PR.paused = true;
+    prStopTimer();
+  });
+
+  prRender();
+
+})();
+
+/* ============================================
+   PENDULUM RESCUE — LEVEL 2 EXTENSION
+   Hazards, power-ups and checkpoints
+   ============================================ */
+
+(() => {
+  "use strict";
+
+  const world = document.getElementById("gameWorld");
+  const arm = document.getElementById("pendulumArm");
+  const target = document.getElementById("rescueTarget");
+
+  const hazardLayer = document.getElementById("prHazardLayer");
+  const powerLayer = document.getElementById("prPowerLayer");
+  const checkpointDisplay = document.getElementById("prCheckpoint");
+  const powerStatus = document.getElementById("prPowerStatus");
+  const message = document.getElementById("prExtraMessage");
+  const restartButton = document.getElementById("prRestartLevel");
+  const menuButton = document.getElementById("prMainMenu");
+
+  const addon = window.PendulumRescueAddon;
+
+  if (
+    !world || !arm || !target || !hazardLayer ||
+    !powerLayer || !checkpointDisplay || !powerStatus ||
+    !message || !restartButton || !menuButton || !addon
+  ) {
+    console.error(
+      "Pendulum Rescue extension: Required elements or previous add-on are missing."
+    );
+    return;
+  }
+
+  const EXTRA = {
+    level: 1,
+    active: false,
+    paused: true,
+    ended: false,
+    lastTime: 0,
+    frame: null,
+    session: {},
+    hazards: [],
+    powers: [],
+    collected: new Set(),
+    activePower: null,
+    powerEnd: 0,
+    collisionCooldown: 0,
+    hazardPenalty: 0,
+    checkpoint: 0,
+    checkpointTargets: new Set()
+  };
+
+  const LEVELS = {
+    1: {
+      hazards: [],
+      powers: [
+        { id: "p1", type: "precision", x: 0.35, y: 0.58 },
+        { id: "p2", type: "time", x: 0.72, y: 0.65 }
+      ]
+    },
+    2: {
+      hazards: [
+        {
+          id: "h1",
+          axis: "x",
+          start: 0.22,
+          end: 0.78,
+          y: 0.48,
+          speed: 0.55,
+          size: 46
+        },
+        {
+          id: "h2",
+          axis: "y",
+          start: 0.45,
+          end: 0.78,
+          x: 0.78,
+          speed: 0.38,
+          size: 46
+        }
+      ],
+      powers: [
+        { id: "p3", type: "precision", x: 0.25, y: 0.72 },
+        { id: "p4", type: "time", x: 0.54, y: 0.32 },
+        { id: "p5", type: "rescue", x: 0.87, y: 0.65 }
+      ]
+    }
+  };
+
+  const POWER_INFO = {
+    precision: {
+      icon: "◎",
+      label: "Precision Assist",
+      duration: 7000
+    },
+    time: {
+      icon: "◷",
+      label: "Time Bonus",
+      duration: 0
+    },
+    rescue: {
+      icon: "★",
+      label: "Rescue Bonus",
+      duration: 0
+    }
+  };
+
+  function getState() {
+    return addon.getState();
+  }
+
+  function getPlatformElement() {
+    return arm.querySelector(".platform") || arm;
+  }
+
+  function rectanglesOverlap(a, b) {
+    return (
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top
+    );
+  }
+
+  function getRelativeRect(element) {
+    const elementRect = element.getBoundingClientRect();
+    const worldRect = world.getBoundingClientRect();
+
+    return {
+      left: elementRect.left - worldRect.left,
+      right: elementRect.right - worldRect.left,
+      top: elementRect.top - worldRect.top,
+      bottom: elementRect.bottom - worldRect.top
+    };
+  }
+
+  function getPlatformRect() {
+    return getRelativeRect(getPlatformElement());
+  }
+
+  function createHazards() {
+    hazardLayer.innerHTML = "";
+    EXTRA.hazards = [];
+
+    LEVELS[EXTRA.level].hazards.forEach(config => {
+      const element = document.createElement("div");
+      element.className = "pr-hazard";
+      element.setAttribute("aria-label", "Moving hazard");
+      hazardLayer.appendChild(element);
+
+      EXTRA.hazards.push({
+        ...config,
+        element,
+        phase: 0,
+        x: config.start,
+        y: config.y ?? config.start,
+        hit: false
+      });
+    });
+  }
+
+  function createPowerUps() {
+    powerLayer.innerHTML = "";
+    EXTRA.powers = [];
+
+    LEVELS[EXTRA.level].powers.forEach(config => {
+      if (EXTRA.collected.has(config.id)) return;
+
+      const element = document.createElement("div");
+      element.className = `pr-power ${config.type}`;
+      element.textContent = POWER_INFO[config.type].icon;
+      element.setAttribute(
+        "aria-label",
+        POWER_INFO[config.type].label
+      );
+
+      element.style.left = `${config.x * 100}%`;
+      element.style.top = `${config.y * 100}%`;
+
+      powerLayer.appendChild(element);
+
+      EXTRA.powers.push({
+        ...config,
+        element,
+        collected: false
+      });
+    });
+  }
+
+  function updateHazards(delta) {
+    const width = world.clientWidth;
+    const height = world.clientHeight;
+
+    EXTRA.hazards.forEach(hazard => {
+      hazard.phase += delta * hazard.speed;
+
+      // Smooth back-and-forth movement, never random.
+      const wave = (Math.sin(hazard.phase) + 1) / 2;
+
+      if (hazard.axis === "x") {
+        hazard.x =
+          hazard.start + (hazard.end - hazard.start) * wave;
+
+        hazard.element.style.left =
+          `${hazard.x * width - hazard.size / 2}px`;
+
+        hazard.element.style.top =
+          `${hazard.y * height - hazard.size / 2}px`;
+      } else {
+        hazard.y =
+          hazard.start + (hazard.end - hazard.start) * wave;
+
+        hazard.element.style.left =
+          `${hazard.x * width - hazard.size / 2}px`;
+
+        hazard.element.style.top =
+          `${hazard.y * height - hazard.size / 2}px`;
+      }
+    });
+  }
+
+  function updatePowerStatus(label) {
+    powerStatus.textContent = label;
+    message.textContent = label;
+  }
+
+  function activatePower(power) {
+    if (power.collected || EXTRA.collected.has(power.id)) return;
+
+    power.collected = true;
+    EXTRA.collected.add(power.id);
+    power.element.remove();
+
+    const info = POWER_INFO[power.type];
+
+    if (power.type === "precision") {
+      EXTRA.activePower = "precision";
+      EXTRA.powerEnd = performance.now() + info.duration;
+
+      target.classList.add("pr-precision-active");
+      updatePowerStatus("Precision Assist active!");
+
+      return;
+    }
+
+    if (power.type === "time") {
+      document.dispatchEvent(new CustomEvent("pr:add-time", {
+        detail: { seconds: 10 }
+      }));
+
+      updatePowerStatus("Time Bonus: +10 seconds!");
+      return;
+    }
+
+    if (power.type === "rescue") {
+      EXTRA.session.rescueBonus = true;
+
+      updatePowerStatus("Rescue Bonus ready: +50 points!");
+    }
+  }
+
+  function updatePowerDuration(now) {
+    if (
+      EXTRA.activePower === "precision" &&
+      now >= EXTRA.powerEnd
+    ) {
+      EXTRA.activePower = null;
+      target.classList.remove("pr-precision-active");
+      updatePowerStatus("Precision Assist ended");
+    }
+  }
+
+  function checkPowerCollisions(platformRect) {
+    EXTRA.powers.forEach(power => {
+      if (power.collected) return;
+
+      const powerRect = getRelativeRect(power.element);
+
+      if (rectanglesOverlap(platformRect, powerRect)) {
+        activatePower(power);
+      }
+    });
+  }
+
+  function checkHazardCollisions(platformRect) {
+    if (EXTRA.collisionCooldown > 0) return;
+
+    for (const hazard of EXTRA.hazards) {
+      const hazardRect = getRelativeRect(hazard.element);
+
+      if (rectanglesOverlap(platformRect, hazardRect)) {
+        EXTRA.collisionCooldown = 1.2;
+
+        // Fair penalty: no change to pendulum physics.
+        document.dispatchEvent(new CustomEvent("pr:hazard-hit", {
+          detail: { penaltySeconds: 3, hazardId: hazard.id }
+        }));
+
+        message.textContent = "Hazard contact! Watch your timing.";
+        return;
+      }
+    }
+  }
+
+  function updateCheckpoint() {
+    const state = getState();
+    const rescued = state.rescued;
+
+    if (rescued > EXTRA.checkpoint) {
+      EXTRA.checkpoint = rescued;
+      checkpointDisplay.textContent =
+        `${EXTRA.checkpoint} / ${LEVELS[EXTRA.level].targets ?? (EXTRA.level === 1 ? 2 : 3)}`;
+    }
+  }
+
+  function gameFrame(now) {
+    if (!EXTRA.active || EXTRA.paused || EXTRA.ended) return;
+
+    if (!EXTRA.lastTime) EXTRA.lastTime = now;
+
+    const delta = Math.min((now - EXTRA.lastTime) / 1000, 0.05);
+    EXTRA.lastTime = now;
+
+    if (EXTRA.collisionCooldown > 0) {
+      EXTRA.collisionCooldown =
+        Math.max(0, EXTRA.collisionCooldown - delta);
+    }
+
+    updateHazards(delta);
+    updatePowerDuration(now);
+
+    const platformRect = getPlatformRect();
+
+    checkHazardCollisions(platformRect);
+    checkPowerCollisions(platformRect);
+    updateCheckpoint();
+
+    // Stop this extension when the main game is no longer active.
+    const state = getState();
+
+    if (state.ended) {
+      stopExtension();
+      return;
+    }
+
+    EXTRA.frame = requestAnimationFrame(gameFrame);
+  }
+
+  function startExtension(level) {
+    if (!LEVELS[level]) return;
+
+    stopExtension();
+
+    EXTRA.level = level;
+    EXTRA.active = true;
+    EXTRA.paused = false;
+    EXTRA.ended = false;
+    EXTRA.lastTime = 0;
+    EXTRA.checkpoint = 0;
+    EXTRA.collisionCooldown = 0;
+    EXTRA.activePower = null;
+    EXTRA.powerEnd = 0;
+    EXTRA.checkpointTargets.clear();
+
+    target.classList.remove("pr-precision-active");
+    checkpointDisplay.textContent =
+      `0 / ${level === 1 ? 2 : 3}`;
+
+    updatePowerStatus("None active");
+
+    createHazards();
+    createPowerUps();
+
+    EXTRA.frame = requestAnimationFrame(gameFrame);
+  }
+
+  function stopExtension() {
+    EXTRA.active = false;
+
+    if (EXTRA.frame !== null) {
+      cancelAnimationFrame(EXTRA.frame);
+      EXTRA.frame = null;
+    }
+  }
+
+  function pauseExtension() {
+    EXTRA.paused = true;
+    EXTRA.lastTime = 0;
+  }
+
+  function resumeExtension() {
+    if (!EXTRA.active || EXTRA.ended) return;
+
+    EXTRA.paused = false;
+    EXTRA.lastTime = 0;
+
+    if (EXTRA.frame === null) {
+      EXTRA.frame = requestAnimationFrame(gameFrame);
+    }
+  }
+
+  function restartCurrentLevel() {
+    stopExtension();
+
+    // Restart only the current level. Keep the session score.
+    EXTRA.collected.clear();
+    EXTRA.session.rescueBonus = false;
+
+    addon.startLevel(EXTRA.level);
+    startExtension(EXTRA.level);
+
+    document.dispatchEvent(new Event("pr:game-start"));
+    message.textContent = "Level restarted. Good luck!";
+  }
+
+  function returnToMenu() {
+    stopExtension();
+    addon.stopTimer();
+
+    document.dispatchEvent(new CustomEvent("pr:return-to-menu", {
+      detail: { level: EXTRA.level }
+    }));
+
+    message.textContent = "Returning to main menu...";
+  }
+
+  restartButton.addEventListener("click", restartCurrentLevel);
+  menuButton.addEventListener("click", returnToMenu);
+
+  document.addEventListener("pr:game-start", () => {
+    resumeExtension();
+  });
+
+  document.addEventListener("pr:game-pause", pauseExtension);
+  document.addEventListener("pr:game-resume", resumeExtension);
+
+  document.addEventListener("pr:level-complete", event => {
+    stopExtension();
+
+    const nextLevel = event.detail.nextLevel;
+
+    if (nextLevel) {
+      message.textContent =
+        `Level ${EXTRA.level} complete! Prepare for Level ${nextLevel}.`;
+    } else {
+      message.textContent = "All levels completed!";
+    }
+  });
+
+  document.addEventListener("pr:time-up", () => {
+    EXTRA.ended = true;
+    stopExtension();
+  });
+
+  document.addEventListener("pr:game-end", () => {
+    EXTRA.ended = true;
+    stopExtension();
+  });
+
+  document.addEventListener("pr:target-rescued", event => {
+    if (EXTRA.session.rescueBonus) {
+      EXTRA.session.rescueBonus = false;
+
+      addon.rescue(
+        event.detail.targetId,
+        event.detail.accuracy ?? 0.9,
+        event.detail.efficient ?? false
+      );
+
+      // Bonus is awarded separately through the main score API
+      // only if your scoring add-on exposes a bonus method.
+    }
+  });
+
+  window.PendulumRescueExtras = {
+    start: startExtension,
+    pause: pauseExtension,
+    resume: resumeExtension,
+    stop: stopExtension,
+    restart: restartCurrentLevel,
+    getCheckpoint: () => EXTRA.checkpoint
+  };
+
+  // Start with the current level from the existing add-on.
+  startExtension(getState().level);
+})();
+
 

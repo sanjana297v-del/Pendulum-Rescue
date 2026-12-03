@@ -322,4 +322,57 @@
 </body>
 </html>
 
+<!-- PENDULUM RESCUE: SCORING AND TIMER -->
+<div class="pr-game-info">
+  <div class="pr-info-card">
+    <span>TIME</span>
+    <strong id="prTimer">01:30</strong>
+  </div>
+
+  <div class="pr-info-card">
+    <span>SCORE</span>
+    <strong id="prScore">0</strong>
+    <div id="prScorePopup"></div>
+  </div>
+
+  <div class="pr-info-card">
+    <span>RESCUES</span>
+    <strong id="prRescues">0 / 2</strong>
+  </div>
+</div>
+
+<div class="pr-tutorial" id="prTutorial">
+  <strong id="prTutorialTitle">Welcome to Pendulum Rescue!</strong>
+  <p id="prTutorialText">
+    Use your left and right controls to swing the rescue platform.
+    Position it carefully near the target.
+  </p>
+  <span id="prTutorialStep">Step 1 of 5</span>
+</div>
+
+<div class="pr-level-message" id="prLevelMessage" aria-live="polite"></div>
+
+<!-- LEVEL 2 HAZARDS, POWER-UPS AND CHECKPOINTS -->
+<div class="pr-extra-hud">
+  <div class="pr-extra-card">
+    <span>CHECKPOINT</span>
+    <strong id="prCheckpoint">0 / 3</strong>
+  </div>
+  <div class="pr-extra-card">
+    <span>POWER-UP</span>
+    <strong id="prPowerStatus">None active</strong>
+  </div>
+</div>
+
+<div id="prHazardLayer" class="pr-hazard-layer" aria-label="Moving hazards"></div>
+<div id="prPowerLayer" class="pr-power-layer" aria-label="Optional power-ups"></div>
+
+<div class="pr-extra-controls">
+  <button type="button" id="prRestartLevel">Restart Level</button>
+  <button type="button" id="prMainMenu">Main Menu</button>
+</div>
+
+<div id="prExtraMessage" class="pr-extra-message" aria-live="polite"></div>
+
+
 
