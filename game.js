@@ -1,420 +1,512 @@
 
 "use strict";
 
-// =====================================
+// ==========================================
 // G0425 - PENDULUM RESCUE
-// Core pendulum physics and rescue logic
-// =====================================
+// Complete vanilla JavaScript game
+// ==========================================
+
+// DOM ELEMENTS
 
 const world = document.getElementById("gameWorld");
 const arm = document.getElementById("pendulumArm");
-const platform = document.getElementById("platform");
-const player = document.getElementById("player");
+const rescueZone = document.getElementById("rescueZone");
 
 const levelDisplay = document.getElementById("level");
 const rescuedDisplay = document.getElementById("rescued");
 const scoreDisplay = document.getElementById("score");
 
-const statusMessage = document.getElementById("status");
+const statusMessage = document.getElementById("statusMessage");
 const resultMessage = document.getElementById("resultMessage");
 
 const leftBtn = document.getElementById("leftBtn");
 const rightBtn = document.getElementById("rightBtn");
-const releaseBtn = document.getElementById("releaseBtn");
 const restartBtn = document.getElementById("restartBtn");
 
-const rescueZone = document.getElementById("rescueZone");
+// ==========================================
+// PHYSICS SETTINGS
+// ==========================================
 
-const GRAVITY = 0.0015;
-const ARM_LENGTH = 220;
-const MAX_ANGLE = 65;
-const PLATFORM_WIDTH = 115;
+const GRAVITY = 9.81;
+const DAMPING = 0.18;
+const CONTROL_ACCELERATION = 0.12;
+
+const MAX_ANGLE = 65 * Math.PI / 180;
+const MAX_TARGET_ANGLE = 45 * Math.PI / 180;
+
+const FIXED_STEP = 1 / 120;
+
+// ==========================================
+// GAME STATE
+// ==========================================
 
 let angle = 0;
 let angularVelocity = 0;
-let acceleration = 0;
+let angularAcceleration = 0;
+
+let armLength = 250;
 
 let leftPressed = false;
 let rightPressed = false;
-
-let isReleased = false;
-let isRescued = false;
-let isGameOver = false;
 
 let level = 1;
 let rescued = 0;
 let score = 0;
 
-let playerX = 0;
-let playerY = 0;
-let playerVelocityX = 0;
-let playerVelocityY = 0;
+let targetSide = -1;
+let targetAngle = 0;
 
-let animationId = null;
+let rescueHoldTime = 0;
+let resultTimer = 0;
+
+let lastTimestamp = 0;
+let accumulator = 0;
 
 const keys = new Set();
 
-// =====================================
-// INITIALIZATION
-// =====================================
+// ==========================================
+// INITIALIZE GAME
+// ==========================================
 
 function initializeGame() {
-    angle = 0;
-    angularVelocity = 0;
 
-    leftPressed = false;
-    rightPressed = false;
+    resizeGame();
 
-    isReleased = false;
-    isRescued = false;
-    isGameOver = false;
+    targetAngle = calculateTargetAngle();
 
-    playerX = 0;
-    playerY = 0;
-    playerVelocityX = 0;
-    playerVelocityY = 0;
+    positionRescueZone();
 
-    resultMessage.textContent = "";
-    statusMessage.textContent =
-        "Swing the platform and rescue the character!";
+    updateStats();
 
-    player.style.display = "block";
-    arm.style.display = "block";
-
-    updateDisplays();
     render();
 
-    if (!animationId) {
-        animationId = requestAnimationFrame(gameLoop);
-    }
+    statusMessage.textContent =
+        "Use LEFT and RIGHT to swing the platform.";
+
+    requestAnimationFrame(gameLoop);
 }
 
-// =====================================
-// PENDULUM PHYSICS
-// =====================================
+// ==========================================
+// RESPONSIVE GAME DIMENSIONS
+// ==========================================
 
-function updatePendulum() {
+function resizeGame() {
 
-    if (isReleased || isGameOver) return;
+    armLength = Math.min(
+        world.clientHeight * 0.58,
+        280
+    );
 
-    let inputForce = 0;
+    arm.style.height = armLength + "px";
 
-    if (leftPressed || keys.has("ArrowLeft") || keys.has("a")) {
-        inputForce = -0.002;
-    }
+    targetAngle = calculateTargetAngle();
 
-    if (rightPressed || keys.has("ArrowRight") || keys.has("d")) {
-        inputForce = 0.002;
-    }
+    positionRescueZone();
 
-    acceleration =
-        -(GRAVITY / ARM_LENGTH) * Math.sin(angle)
-        + inputForce
-        - angularVelocity * 0.001;
-
-    angularVelocity += acceleration;
-    angle += angularVelocity;
-
-    const maxAngle = MAX_ANGLE * Math.PI / 180;
-
-    if (angle > maxAngle) {
-        angle = maxAngle;
-        angularVelocity = 0;
-    }
-
-    if (angle < -maxAngle) {
-        angle = -maxAngle;
-        angularVelocity = 0;
-    }
+    render();
 }
 
-// =====================================
+// ==========================================
+// FIXED PIVOT POSITION
+// ==========================================
+
+function getPivotPosition() {
+
+    return {
+        x: world.clientWidth / 2,
+        y: 52
+    };
+}
+
+// ==========================================
+// TARGET ANGLE
+// ==========================================
+
+function calculateTargetAngle() {
+
+    const maximumHorizontalDistance =
+        Math.max(30, world.clientWidth / 2 - 78);
+
+    const availableAngle = Math.asin(
+        Math.min(
+            Math.sin(MAX_TARGET_ANGLE),
+            maximumHorizontalDistance / armLength
+        )
+    );
+
+    return targetSide * availableAngle;
+}
+
+// ==========================================
 // PLATFORM POSITION
-// =====================================
+// ==========================================
 
-function getPlatformPosition() {
+function getPlatformPosition(currentAngle) {
 
-    const pivotX = world.clientWidth / 2;
-    const pivotY = 20;
+    const pivot = getPivotPosition();
 
-    const x = pivotX + ARM_LENGTH * Math.sin(angle);
-    const y = pivotY + ARM_LENGTH * Math.cos(angle);
-
-    return { x, y };
+    return {
+        x: pivot.x + armLength * Math.sin(currentAngle),
+        y: pivot.y + armLength * Math.cos(currentAngle)
+    };
 }
 
-// =====================================
-// RELEASE MECHANIC
-// =====================================
+// ==========================================
+// RESCUE TARGET POSITION
+// ==========================================
 
-function releasePlatform() {
+function getTargetPosition() {
 
-    if (isReleased || isGameOver) return;
-
-    isReleased = true;
-
-    const position = getPlatformPosition();
-
-    playerX = position.x;
-    playerY = position.y - 10;
-
-    playerVelocityX =
-        ARM_LENGTH * angularVelocity * Math.cos(angle);
-
-    playerVelocityY =
-        -ARM_LENGTH * angularVelocity * Math.sin(angle);
-
-    // Include the tangential velocity caused by gravity
-    // in the direction of the swinging platform.
-
-    statusMessage.textContent = "Rescue attempt in progress!";
-
-    arm.style.display = "none";
-    player.style.position = "absolute";
-
-    player.style.left = playerX + "px";
-    player.style.top = playerY + "px";
+    return getPlatformPosition(targetAngle);
 }
 
-// =====================================
-// RELEASED PLAYER PHYSICS
-// =====================================
+function positionRescueZone() {
 
-function updateReleasedPlayer() {
+    const target = getTargetPosition();
 
-    if (!isReleased || isRescued || isGameOver) return;
+    rescueZone.style.left =
+        (target.x - 66) + "px";
 
-    playerVelocityY += 0.18;
-
-    playerX += playerVelocityX;
-    playerY += playerVelocityY;
-
-    player.style.left = playerX + "px";
-    player.style.top = playerY + "px";
-
-    checkRescueCollision();
-    checkWorldCollision();
+    rescueZone.style.top =
+        (target.y - 19) + "px";
 }
 
-// =====================================
-// RESCUE COLLISION
-// =====================================
+// ==========================================
+// PENDULUM PHYSICS
+// ==========================================
 
-function checkRescueCollision() {
+function updatePhysics(dt) {
 
-    const worldRect = world.getBoundingClientRect();
-    const zoneRect = rescueZone.getBoundingClientRect();
+    let input = 0;
 
-    const zoneLeft = zoneRect.left - worldRect.left;
-    const zoneRight = zoneRect.right - worldRect.left;
-
-    const zoneTop = zoneRect.top - worldRect.top;
-    const zoneBottom = zoneRect.bottom - worldRect.top;
-
-    const playerSize = 22;
-
-    const playerCenterX = playerX + playerSize / 2;
-    const playerCenterY = playerY + playerSize / 2;
-
-    const insideZone =
-        playerCenterX >= zoneLeft &&
-        playerCenterX <= zoneRight &&
-        playerCenterY >= zoneTop &&
-        playerCenterY <= zoneBottom;
-
-    if (insideZone && playerVelocityY > 0) {
-        completeRescue();
-    }
-}
-
-// =====================================
-// WORLD COLLISION
-// =====================================
-
-function checkWorldCollision() {
-
-    if (playerY > world.clientHeight - 35) {
-        failRescue();
+    if (
+        leftPressed ||
+        keys.has("arrowleft") ||
+        keys.has("a")
+    ) {
+        input -= 1;
     }
 
     if (
-        playerX < -30 ||
-        playerX > world.clientWidth + 30 ||
-        playerY < -100
+        rightPressed ||
+        keys.has("arrowright") ||
+        keys.has("d")
     ) {
-        failRescue();
+        input += 1;
+    }
+
+    // Gravity creates natural pendulum motion.
+    const gravityAcceleration =
+        -(GRAVITY / armLength) * Math.sin(angle);
+
+    // Damping gradually reduces excessive swinging.
+    const dampingAcceleration =
+        -DAMPING * angularVelocity;
+
+    // Player input influences the pendulum.
+    const controlAcceleration =
+        input * CONTROL_ACCELERATION;
+
+    angularAcceleration =
+        gravityAcceleration +
+        dampingAcceleration +
+        controlAcceleration;
+
+    // Preserve angular velocity and momentum.
+    angularVelocity += angularAcceleration * dt;
+
+    // Update the angular position.
+    angle += angularVelocity * dt;
+
+    // Keep the pendulum within its mechanical limits.
+    if (angle > MAX_ANGLE) {
+
+        angle = MAX_ANGLE;
+
+        if (angularVelocity > 0) {
+            angularVelocity = 0;
+        }
+    }
+
+    if (angle < -MAX_ANGLE) {
+
+        angle = -MAX_ANGLE;
+
+        if (angularVelocity < 0) {
+            angularVelocity = 0;
+        }
+    }
+
+    checkRescue(dt);
+}
+
+// ==========================================
+// RESCUE COLLISION / ALIGNMENT DETECTION
+// ==========================================
+
+function checkRescue(dt) {
+
+    const platformPosition =
+        getPlatformPosition(angle);
+
+    const targetPosition =
+        getTargetPosition();
+
+    const distance = Math.hypot(
+        platformPosition.x - targetPosition.x,
+        platformPosition.y - targetPosition.y
+    );
+
+    // Platform must be close to the target.
+    const insideTarget = distance < 20;
+
+    // Platform must also move slowly.
+    const platformSpeed =
+        armLength * Math.abs(angularVelocity);
+
+    const movingSlowly = platformSpeed < 30;
+
+    if (insideTarget && movingSlowly) {
+
+        rescueHoldTime += dt;
+
+        statusMessage.textContent =
+            "Excellent! Hold the platform steady...";
+
+        if (rescueHoldTime >= 0.65) {
+            completeRescue();
+        }
+
+    } else {
+
+        rescueHoldTime = 0;
+
+        statusMessage.textContent =
+            "Align the swinging platform with the rescue target.";
     }
 }
 
-// =====================================
-// RESCUE SUCCESS
-// =====================================
+// ==========================================
+// COMPLETE RESCUE
+// ==========================================
 
 function completeRescue() {
 
-    if (isRescued || isGameOver) return;
-
-    isRescued = true;
     rescued++;
     score += 100;
+    level++;
 
-    statusMessage.textContent = "SUCCESS! Rescue completed!";
-    resultMessage.textContent = "+100 POINTS";
+    updateStats();
 
-    updateDisplays();
-
-    setTimeout(() => {
-
-        if (isGameOver) return;
-
-        level++;
-
-        initializeGame();
-
-        statusMessage.textContent =
-            "Level " + level + ": Prepare for the next rescue!";
-
-    }, 1500);
-}
-
-// =====================================
-// RESCUE FAILURE
-// =====================================
-
-function failRescue() {
-
-    if (isGameOver || isRescued) return;
-
-    isGameOver = true;
-
-    statusMessage.textContent = "Rescue failed!";
     resultMessage.textContent =
-        "Try again! Press RESTART GAME.";
+        "RESCUE COMPLETE! +100";
 
+    resultTimer = 1.5;
+
+    rescueHoldTime = 0;
+
+    // Move the next rescue target to the opposite side.
+    targetSide *= -1;
+
+    targetAngle = calculateTargetAngle();
+
+    positionRescueZone();
+
+    statusMessage.textContent =
+        "Next level! Guide the platform to the new target.";
 }
 
-// =====================================
-// RENDERING
-// =====================================
+// ==========================================
+// UPDATE SCOREBOARD
+// ==========================================
 
-function render() {
-
-    if (!isReleased) {
-
-        arm.style.transform =
-            `rotate(${angle * 180 / Math.PI}deg)`;
-
-    }
-
-}
-
-// =====================================
-// DISPLAY UPDATES
-// =====================================
-
-function updateDisplays() {
+function updateStats() {
 
     levelDisplay.textContent = level;
     rescuedDisplay.textContent = rescued;
     scoreDisplay.textContent = score;
+}
+
+// ==========================================
+// RENDER PENDULUM
+// ==========================================
+
+function render() {
+
+    // The arm rotates around the fixed pivot.
+    // The platform remains attached to the arm.
+    arm.style.transform =
+        `rotate(${angle}rad)`;
 
 }
 
-// =====================================
-// MAIN GAME LOOP
-// =====================================
-
-function gameLoop() {
-
-    updatePendulum();
-
-    updateReleasedPlayer();
-
-    render();
-
-    animationId = requestAnimationFrame(gameLoop);
-
-}
-
-// =====================================
+// ==========================================
 // KEYBOARD CONTROLS
-// =====================================
+// ==========================================
 
-document.addEventListener("keydown", (event) => {
+document.addEventListener("keydown", function(event) {
 
     const key = event.key.toLowerCase();
 
     if (
         key === "arrowleft" ||
-        key === "arrowright" ||
-        key === " "
+        key === "arrowright"
     ) {
         event.preventDefault();
     }
 
     keys.add(key);
 
-    if (key === " ") {
-        releasePlatform();
-    }
-
 });
 
-document.addEventListener("keyup", (event) => {
+document.addEventListener("keyup", function(event) {
 
     keys.delete(event.key.toLowerCase());
 
 });
 
-// =====================================
+// ==========================================
 // BUTTON CONTROLS
-// =====================================
+// ==========================================
 
-leftBtn.addEventListener("pointerdown", () => {
-    leftPressed = true;
-});
+function setupHoldButton(button, direction) {
 
-leftBtn.addEventListener("pointerup", () => {
+    function press(event) {
+
+        event.preventDefault();
+
+        if (direction === "left") {
+            leftPressed = true;
+        } else {
+            rightPressed = true;
+        }
+    }
+
+    function release() {
+
+        if (direction === "left") {
+            leftPressed = false;
+        } else {
+            rightPressed = false;
+        }
+    }
+
+    button.addEventListener("pointerdown", press);
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointerleave", release);
+    button.addEventListener("pointercancel", release);
+    button.addEventListener("lostpointercapture", release);
+}
+
+setupHoldButton(leftBtn, "left");
+setupHoldButton(rightBtn, "right");
+
+// ==========================================
+// CLEAR CONTROLS WHEN WINDOW LOSES FOCUS
+// ==========================================
+
+function clearControls() {
+
     leftPressed = false;
-});
-
-leftBtn.addEventListener("pointerleave", () => {
-    leftPressed = false;
-});
-
-leftBtn.addEventListener("pointercancel", () => {
-    leftPressed = false;
-});
-
-rightBtn.addEventListener("pointerdown", () => {
-    rightPressed = true;
-});
-
-rightBtn.addEventListener("pointerup", () => {
     rightPressed = false;
-});
 
-rightBtn.addEventListener("pointerleave", () => {
-    rightPressed = false;
-});
+    keys.clear();
+}
 
-rightBtn.addEventListener("pointercancel", () => {
-    rightPressed = false;
-});
+window.addEventListener("blur", clearControls);
 
-releaseBtn.addEventListener("click", releasePlatform);
+// ==========================================
+// RESTART GAME
+// ==========================================
 
-restartBtn.addEventListener("click", () => {
+function restartGame() {
+
+    angle = 0;
+    angularVelocity = 0;
+    angularAcceleration = 0;
+
     level = 1;
     rescued = 0;
     score = 0;
 
-    initializeGame();
-});
+    targetSide = -1;
 
-// =====================================
+    rescueHoldTime = 0;
+    resultTimer = 0;
+
+    accumulator = 0;
+
+    clearControls();
+
+    targetAngle = calculateTargetAngle();
+
+    positionRescueZone();
+
+    updateStats();
+
+    resultMessage.textContent = "";
+
+    statusMessage.textContent =
+        "Game restarted! Start swinging.";
+
+    render();
+}
+
+restartBtn.addEventListener("click", restartGame);
+
+// ==========================================
+// MAIN GAME LOOP
+// ==========================================
+
+function gameLoop(timestamp) {
+
+    if (lastTimestamp === 0) {
+        lastTimestamp = timestamp;
+    }
+
+    let frameTime =
+        (timestamp - lastTimestamp) / 1000;
+
+    lastTimestamp = timestamp;
+
+    // Prevent large physics jumps after a delayed frame.
+    frameTime = Math.min(frameTime, 0.05);
+
+    accumulator += frameTime;
+
+    // Fixed timestep gives consistent physics.
+    while (accumulator >= FIXED_STEP) {
+
+        updatePhysics(FIXED_STEP);
+
+        accumulator -= FIXED_STEP;
+    }
+
+    // Clear rescue notification after its display time.
+    if (resultTimer > 0) {
+
+        resultTimer -= frameTime;
+
+        if (resultTimer <= 0) {
+            resultMessage.textContent = "";
+        }
+    }
+
+    render();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// ==========================================
+// WINDOW RESIZE
+// ==========================================
+
+window.addEventListener("resize", resizeGame);
+
+// ==========================================
 // START GAME
-// =====================================
+// ==========================================
 
 initializeGame();
+
 

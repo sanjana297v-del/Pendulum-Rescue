@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101c2c">
     <title>G0425 - Pendulum Rescue</title>
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
@@ -12,72 +13,313 @@
 
     <main class="game-container">
 
-        <header class="game-header">
-            <div>
+        <header class="header">
+            <div class="game-title">
+                <span class="game-id">GAME G0425</span>
                 <h1>PENDULUM RESCUE</h1>
-                <p>Game ID: G0425</p>
+                <p>Control the swing. Complete the rescue.</p>
             </div>
 
-            <div class="game-stats">
-                <span>Level: <strong id="level">1</strong></span>
-                <span>Rescued: <strong id="rescued">0</strong></span>
-                <span>Score: <strong id="score">0</strong></span>
+            <div class="stats">
+                <div class="stat">
+                    <span>LEVEL</span>
+                    <strong id="level">1</strong>
+                </div>
+
+                <div class="stat">
+                    <span>RESCUED</span>
+                    <strong id="rescued">0</strong>
+                </div>
+
+                <div class="stat">
+                    <span>SCORE</span>
+                    <strong id="score">0</strong>
+                </div>
             </div>
         </header>
 
-        <section class="game-area">
+        <section id="gameWorld" class="game-world">
 
-            <div class="status-message" id="status">
-                Swing the platform and rescue the character!
+            <div class="sky-glow"></div>
+            <div class="sun"></div>
+
+            <div class="cloud cloud-one"></div>
+            <div class="cloud cloud-two"></div>
+
+            <div class="mountain mountain-back"></div>
+            <div class="mountain mountain-front"></div>
+
+            <div class="structure">
+                <div class="support-left"></div>
+                <div class="support-right"></div>
+                <div class="support-beam"></div>
             </div>
 
-            <div class="game-world" id="gameWorld">
+            <div id="pivot" class="pivot"></div>
 
-                <div class="top-support"></div>
+            <div id="pendulumArm" class="pendulum-arm">
+                <div class="rope-highlight"></div>
 
-                <div class="pivot" id="pivot"></div>
-
-                <div class="pendulum-arm" id="pendulumArm">
-                    <div class="rescue-platform" id="platform">
-                        <div class="platform-player" id="player">
-                            ●
-                        </div>
+                <div class="platform">
+                    <div class="platform-top"></div>
+                    <div class="platform-person">
+                        <span></span>
                     </div>
                 </div>
-
-                <div class="rescue-zone" id="rescueZone">
-                    <span>RESCUE ZONE</span>
-                </div>
-
-                <div class="ground"></div>
-
             </div>
+
+            <div id="rescueZone" class="rescue-zone">
+                <div class="zone-inner"></div>
+                <span>RESCUE TARGET</span>
+            </div>
+
+            <div class="ground">
+                <div class="ground-line"></div>
+                <div class="grass"></div>
+            </div>
+
+            <div id="statusMessage" class="status-message">
+                Use LEFT and RIGHT to control the pendulum.
+            </div>
+
+            <div id="resultMessage" class="result-message"></div>
 
         </section>
 
-        <section class="controls">
+        <section class="control-panel">
 
-            <div class="control-instructions">
-                <h3>Controls</h3>
-                <p>← / A : Swing Left</p>
-                <p>→ / D : Swing Right</p>
-                <p>SPACE : Release / Rescue</p>
+            <div class="control-heading">
+                <h2>CONTROL PANEL</h2>
+                <span>BUILD MOMENTUM AND ALIGN THE PLATFORM</span>
             </div>
 
             <div class="control-buttons">
-                <button id="leftBtn">◀ LEFT</button>
-                <button id="releaseBtn">RELEASE</button>
-                <button id="rightBtn">RIGHT ▶</button>
+                <button id="leftBtn" class="control-btn">
+                    ◀ LEFT
+                </button>
+
+                <button id="rightBtn" class="control-btn">
+                    RIGHT ▶
+                </button>
             </div>
+
+            <div class="instructions">
+                <p><strong>Keyboard:</strong> A / D or ← / →</p>
+                <p>Move the platform towards the highlighted rescue target and hold it steady.</p>
+            </div>
+
+            <button id="restartBtn" class="restart-btn">
+                ↻ RESTART GAME
+            </button>
 
         </section>
 
-        <footer>
-            <button id="restartBtn">RESTART GAME</button>
-            <p id="resultMessage"></p>
+        <footer class="footer">
+            G0425 · PENDULUM RESCUE · PHYSICS CHALLENGE
         </footer>
 
     </main>
 
 </body>
 </html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101c2c">
+    <title>G0425 - Pendulum Rescue</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+</head>
+<body>
+
+<main class="game-container">
+
+    <!-- GAME HEADER -->
+    <header class="header">
+        <div class="game-title">
+            <span class="game-id">GAME G0425</span>
+            <h1>PENDULUM RESCUE</h1>
+            <p>Control the swing. Complete the rescue.</p>
+        </div>
+
+        <div class="header-actions">
+            <button id="pauseBtn" class="hud-button" disabled>
+                <span id="pauseIcon">Ⅱ</span>
+                <span id="pauseText">PAUSE</span>
+            </button>
+
+            <button id="restartBtn" class="hud-button restart-button">
+                ↻ RESTART
+            </button>
+        </div>
+    </header>
+
+    <!-- HUD -->
+    <section class="hud">
+        <div class="hud-item">
+            <span>LEVEL</span>
+            <strong id="level">1</strong>
+        </div>
+
+        <div class="hud-item">
+            <span>SCORE</span>
+            <strong id="score">0</strong>
+        </div>
+
+        <div class="hud-item timer-item">
+            <span>TIME LEFT</span>
+            <strong id="timer">90</strong>
+        </div>
+
+        <div class="hud-item">
+            <span>RESCUED</span>
+            <strong id="rescued">0</strong>
+        </div>
+
+        <div class="hud-item progress-item">
+            <span>RESCUE PROGRESS</span>
+            <div class="progress-track">
+                <div id="progressBar" class="progress-bar"></div>
+            </div>
+            <small id="progressText">0 / 1</small>
+        </div>
+    </section>
+
+    <!-- GAME ARENA -->
+    <section id="gameWorld" class="game-world">
+
+        <div class="sky-glow"></div>
+        <div class="sun"></div>
+
+        <div class="cloud cloud-one"></div>
+        <div class="cloud cloud-two"></div>
+
+        <div class="mountain mountain-back"></div>
+        <div class="mountain mountain-front"></div>
+
+        <!-- FIXED SUPPORT -->
+        <div class="structure">
+            <div class="support-left"></div>
+            <div class="support-right"></div>
+            <div class="support-beam"></div>
+        </div>
+
+        <div id="pivot" class="pivot"></div>
+
+        <!-- PENDULUM -->
+        <div id="pendulumArm" class="pendulum-arm">
+            <div class="rope-highlight"></div>
+
+            <div id="platform" class="platform">
+                <div class="platform-top"></div>
+                <div class="platform-person">
+                    <span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- RESCUE TARGET -->
+        <div id="rescueZone" class="rescue-zone">
+            <div class="zone-inner"></div>
+            <span>RESCUE ZONE</span>
+        </div>
+
+        <div id="rescueTarget" class="rescue-target">
+            <div class="target-shadow"></div>
+            <div class="target-character">
+                <div class="target-head"></div>
+                <div class="target-body"></div>
+                <div class="target-legs"></div>
+            </div>
+            <span class="target-label">RESCUE ME!</span>
+        </div>
+
+        <div class="ground">
+            <div class="ground-line"></div>
+            <div class="grass"></div>
+        </div>
+
+        <div id="statusMessage" class="status-message">
+            Ready for rescue?
+        </div>
+
+        <div id="resultMessage" class="result-message"></div>
+
+        <!-- START / PAUSE OVERLAY -->
+        <div id="gameOverlay" class="game-overlay">
+            <div class="overlay-card">
+                <span class="overlay-tag">G0425 CHALLENGE</span>
+                <h2 id="overlayTitle">PENDULUM RESCUE</h2>
+
+                <p id="overlayDescription">
+                    Learn the controls before starting your rescue mission.
+                </p>
+
+                <div class="instruction-grid">
+                    <div class="instruction">
+                        <strong>← / →</strong>
+                        <span>Keyboard controls</span>
+                    </div>
+
+                    <div class="instruction">
+                        <strong>A / D</strong>
+                        <span>Alternative keys</span>
+                    </div>
+
+                    <div class="instruction">
+                        <strong>TOUCH</strong>
+                        <span>Hold left or right buttons</span>
+                    </div>
+
+                    <div class="instruction">
+                        <strong>OBJECTIVE</strong>
+                        <span>Align the platform with the rescue zone</span>
+                    </div>
+                </div>
+
+                <button id="startBtn" class="start-button">
+                    START RESCUE
+                </button>
+            </div>
+        </div>
+
+    </section>
+
+    <!-- CONTROLS -->
+    <section class="control-panel">
+
+        <div class="control-heading">
+            <h2>SWING CONTROLS</h2>
+            <span>HOLD TO BUILD MOMENTUM</span>
+        </div>
+
+        <div class="control-buttons">
+            <button id="leftBtn" class="control-btn" aria-label="Swing left">
+                ◀ LEFT
+            </button>
+
+            <button id="rightBtn" class="control-btn" aria-label="Swing right">
+                RIGHT ▶
+            </button>
+        </div>
+
+        <p class="instructions">
+            Use the keyboard or hold the touch buttons. Release the buttons
+            to let gravity and momentum carry the pendulum naturally.
+        </p>
+
+    </section>
+
+    <footer class="footer">
+        G0425 · PENDULUM RESCUE · PHYSICS CHALLENGE
+    </footer>
+
+</main>
+<script src="game.js" defer></script>
+</body>
+</html>
+
+
