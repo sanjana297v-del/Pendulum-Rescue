@@ -1793,7 +1793,7 @@ document.dispatchEvent(
     extras.stop?.();
   });
 
-  /* KEYBOARD PAUSE */
+ 
   document.addEventListener("keydown", event => {
     if (event.code !== "Escape") return;
 
